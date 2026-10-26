@@ -1,0 +1,125 @@
+-- 依照 ER Model 建立（弱實體以 ON DELETE CASCADE 表示存在相依）
+DROP DATABASE IF EXISTS thsr;
+CREATE DATABASE thsr CHARACTER SET utf8mb4;
+USE thsr;
+
+CREATE TABLE member (
+  member_id     INT AUTO_INCREMENT PRIMARY KEY,
+  name          VARCHAR(50)  NOT NULL,
+  phone         VARCHAR(20),
+  email         VARCHAR(100) NOT NULL UNIQUE,
+  password      VARCHAR(100) NOT NULL,            -- 存 bcrypt 雜湊，不存明碼
+  register_date DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE station (
+  station_id   INT AUTO_INCREMENT PRIMARY KEY,
+  station_name VARCHAR(20) NOT NULL UNIQUE,
+  city         VARCHAR(20)
+);
+
+CREATE TABLE train (
+  train_id     INT AUTO_INCREMENT PRIMARY KEY,
+  train_number VARCHAR(10) NOT NULL UNIQUE,
+  train_type   VARCHAR(20),
+  capacity     INT NOT NULL
+);
+
+-- Seat：Train 的弱實體（has）
+CREATE TABLE seat (
+  seat_id     INT AUTO_INCREMENT PRIMARY KEY,
+  train_id    INT NOT NULL,
+  car_number  INT NOT NULL,
+  seat_number VARCHAR(5) NOT NULL,
+  seat_type   VARCHAR(20) DEFAULT 'STANDARD',
+  UNIQUE (train_id, car_number, seat_number),
+  FOREIGN KEY (train_id) REFERENCES train(train_id) ON DELETE CASCADE
+);
+
+-- TrainSchedule：runs → Train
+CREATE TABLE train_schedule (
+  schedule_id    INT AUTO_INCREMENT PRIMARY KEY,
+  train_id       INT NOT NULL,
+  travel_date    DATE NOT NULL,
+  departure_time TIME,
+  arrival_time   TIME,
+  UNIQUE (train_id, travel_date),
+  FOREIGN KEY (train_id) REFERENCES train(train_id)
+);
+
+-- ScheduleStop：TrainSchedule 的弱實體（stops_at），serves → Station
+CREATE TABLE schedule_stop (
+  stop_id        INT AUTO_INCREMENT PRIMARY KEY,
+  schedule_id    INT NOT NULL,
+  station_id     INT NOT NULL,
+  stop_sequence  INT NOT NULL,
+  arrival_time   TIME NOT NULL,
+  departure_time TIME NOT NULL,
+  UNIQUE (schedule_id, stop_sequence),
+  UNIQUE (schedule_id, station_id),
+  FOREIGN KEY (schedule_id) REFERENCES train_schedule(schedule_id) ON DELETE CASCADE,
+  FOREIGN KEY (station_id)  REFERENCES station(station_id)
+);
+
+-- Booking：Member places Booking
+CREATE TABLE booking (
+  booking_id     INT AUTO_INCREMENT PRIMARY KEY,
+  member_id      INT NOT NULL,
+  booking_time   DATETIME DEFAULT CURRENT_TIMESTAMP,
+  total_amount   INT NOT NULL,
+  booking_status ENUM('PENDING','PAID','CANCELLED') NOT NULL DEFAULT 'PENDING',
+  FOREIGN KEY (member_id) REFERENCES member(member_id)
+);
+
+-- Payment：Booking 的弱實體（pays）
+CREATE TABLE payment (
+  payment_id     INT AUTO_INCREMENT PRIMARY KEY,
+  booking_id     INT NOT NULL,
+  payment_time   DATETIME DEFAULT CURRENT_TIMESTAMP,
+  payment_method VARCHAR(20) NOT NULL,
+  payment_amount INT NOT NULL,
+  payment_status ENUM('SUCCESS','FAILED','REFUNDED') NOT NULL,
+  FOREIGN KEY (booking_id) REFERENCES booking(booking_id) ON DELETE CASCADE
+);
+
+-- Ticket：Booking 的弱實體（contains）
+--   Issued_for → TrainSchedule；boards_at / alights_at → ScheduleStop
+CREATE TABLE ticket (
+  ticket_id      INT AUTO_INCREMENT PRIMARY KEY,
+  booking_id     INT NOT NULL,
+  schedule_id    INT NOT NULL,
+  board_stop_id  INT NOT NULL,
+  alight_stop_id INT NOT NULL,
+  passenger_name VARCHAR(50) NOT NULL,
+  seat_number    VARCHAR(15) NOT NULL,            -- 格式「車廂-座位」，例如 3-2B
+  ticket_type    VARCHAR(20) NOT NULL DEFAULT 'ADULT',
+  ticket_price   INT NOT NULL,
+  ticket_status  ENUM('VALID','CANCELLED') NOT NULL DEFAULT 'VALID',
+  FOREIGN KEY (booking_id)     REFERENCES booking(booking_id) ON DELETE CASCADE,
+  FOREIGN KEY (schedule_id)    REFERENCES train_schedule(schedule_id),
+  FOREIGN KEY (board_stop_id)  REFERENCES schedule_stop(stop_id),
+  FOREIGN KEY (alight_stop_id) REFERENCES schedule_stop(stop_id)
+);
+CREATE INDEX idx_ticket_sched ON ticket(schedule_id, ticket_status, seat_number);
+
+-- FAQ_Knowledge
+CREATE TABLE faq_knowledge (
+  faq_id     INT AUTO_INCREMENT PRIMARY KEY,
+  category   VARCHAR(30),
+  question   VARCHAR(200) NOT NULL,
+  answer     TEXT NOT NULL,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+-- CustomerServiceLog：Member asks；matched_by → FAQ_Knowledge
+CREATE TABLE customer_service_log (
+  log_id          INT AUTO_INCREMENT PRIMARY KEY,
+  member_id       INT NOT NULL,
+  faq_id          INT NULL,
+  user_query      TEXT NOT NULL,
+  bot_response    TEXT NOT NULL,
+  feedback_rating TINYINT NULL,
+  created_at      DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (member_id) REFERENCES member(member_id),
+  FOREIGN KEY (faq_id)    REFERENCES faq_knowledge(faq_id) ON DELETE SET NULL
+);
