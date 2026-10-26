@@ -1,0 +1,46 @@
+USE thsr;
+
+INSERT INTO station (station_id, station_name, city) VALUES
+(1,'南港','台北'),(2,'台北','台北'),(3,'板橋','新北'),(4,'桃園','桃園'),(5,'新竹','新竹'),
+(6,'苗栗','苗栗'),(7,'台中','台中'),(8,'彰化','彰化'),(9,'雲林','雲林'),
+(10,'嘉義','嘉義'),(11,'台南','台南'),(12,'左營','高雄');
+
+INSERT INTO train (train_id, train_number, train_type, capacity) VALUES
+(1,'0117','直達車',75),(2,'0120','直達車',75);
+
+-- 每列車 3 節車廂 x 5 排 x A~E = 75 席
+INSERT INTO seat (train_id, car_number, seat_number, seat_type)
+SELECT t.train_id, c.n, CONCAT(r.n, s.l), IF(c.n = 1, 'BUSINESS', 'STANDARD')
+FROM train t
+JOIN (SELECT 1 n UNION SELECT 2 UNION SELECT 3) c
+JOIN (SELECT 1 n UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5) r
+JOIN (SELECT 'A' l UNION SELECT 'B' UNION SELECT 'C' UNION SELECT 'D' UNION SELECT 'E') s;
+
+-- 每列車排 2026-11-01 ~ 11-03 三天
+INSERT INTO train_schedule (train_id, travel_date)
+SELECT t.train_id, d.dt FROM train t
+JOIN (SELECT DATE '2026-11-01' dt UNION SELECT DATE '2026-11-02' UNION SELECT DATE '2026-11-03') d;
+
+-- 停靠站樣板（0117 南下、0120 北上）
+CREATE TEMPORARY TABLE tpl (train_id INT, station_id INT, seq INT, arr TIME, dep TIME);
+INSERT INTO tpl VALUES
+(1,2,1,'08:00','08:00'),(1,3,2,'08:05','08:07'),(1,4,3,'08:20','08:22'),(1,5,4,'08:36','08:38'),
+(1,7,5,'09:00','09:02'),(1,10,6,'09:28','09:30'),(1,11,7,'09:46','09:48'),(1,12,8,'10:00','10:00'),
+(2,12,1,'09:00','09:00'),(2,11,2,'09:10','09:12'),(2,7,3,'09:48','09:50'),(2,5,4,'10:13','10:15'),
+(2,2,5,'10:50','10:50');
+
+INSERT INTO schedule_stop (schedule_id, station_id, stop_sequence, arrival_time, departure_time)
+SELECT ts.schedule_id, p.station_id, p.seq, p.arr, p.dep
+FROM train_schedule ts JOIN tpl p ON p.train_id = ts.train_id;
+
+UPDATE train_schedule ts SET
+  departure_time = (SELECT departure_time FROM schedule_stop WHERE schedule_id = ts.schedule_id AND stop_sequence = 1),
+  arrival_time   = (SELECT arrival_time FROM schedule_stop WHERE schedule_id = ts.schedule_id ORDER BY stop_sequence DESC LIMIT 1);
+
+INSERT INTO faq_knowledge (category, question, answer) VALUES
+('訂票','如何訂票','請先登入，於「查詢車次」選擇起訖站與日期，按「訂票」並輸入乘客資料，建立訂單後再完成付款即可。'),
+('退票','如何取消訂單與退款','在「我的訂單」按「取消」即可，已付款的訂單會自動標記為已退款。'),
+('付款','付款方式有哪些','目前支援信用卡、行動支付與超商付款。訂單需先付款才算訂位成功。'),
+('票價','兒童票價如何計算','兒童票為成人票價的半價，訂票時於乘客名稱後加上 :CHILD 即可。'),
+('會員','忘記密碼怎麼辦','請聯絡客服人員協助重設密碼。'),
+('座位','可以選擇座位嗎','目前由系統自動配位，優先分配尚有空位的座位。');
