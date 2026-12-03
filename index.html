@@ -1,0 +1,1529 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>台灣高鐵智慧線上訂位系統</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome 圖示庫 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- Google 字體 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            thsr: {
+              orange: '#F35B16',
+              darkOrange: '#D44304',
+              lightOrange: '#FFF2EB',
+              gray: '#606060',
+              lightGray: '#F5F5F7',
+              dark: '#222222'
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    .seat-transition {
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background-color: #cbd5e1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen flex flex-col antialiased selection:bg-orange-100 selection:text-thsr-darkOrange">
+
+  <!-- 頂部導航欄 Navigation Bar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-xs">
+    <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
+      <!-- 品牌識別 -->
+      <div class="flex items-center space-x-3 cursor-pointer" onclick="goToStep(1)">
+        <div class="w-10 h-10 bg-thsr-orange rounded-xl flex items-center justify-center text-white shadow-md shadow-orange-200">
+          <i class="fa-solid fa-train text-xl"></i>
+        </div>
+        <div>
+          <span class="text-xl font-bold tracking-tight text-slate-900">台灣高鐵 <span class="text-thsr-orange">智慧訂位系統</span></span>
+          <span class="hidden md:inline-block ml-2 px-2 py-0.5 text-xs bg-orange-100 text-thsr-darkOrange rounded-full font-medium">線上劃位服務</span>
+        </div>
+      </div>
+
+      <!-- 右側功能快捷鈕（包含會員專區、營運統計報表、SQL 日誌、票務諮詢） -->
+      <div class="flex items-center space-x-2">
+        <!-- 營運統計報表按鈕 (對應投影片 2.3 GROUP BY + HAVING + 聚合函式) -->
+        <button type="button" onclick="toggleAnalyticsModal()" class="flex items-center space-x-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg transition border border-emerald-300">
+          <i class="fa-solid fa-chart-column text-emerald-600"></i>
+          <span class="hidden sm:inline">營運統計報表</span>
+        </button>
+
+        <!-- 會員專區按鈕 (對應 Member 實體) -->
+        <button type="button" onclick="toggleMemberModal()" class="flex items-center space-x-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium bg-orange-50 hover:bg-orange-100 text-thsr-darkOrange rounded-lg transition border border-orange-200">
+          <i class="fa-solid fa-user-circle text-thsr-orange"></i>
+          <span id="nav-member-name">會員：王大明</span>
+        </button>
+
+        <!-- SQL 交易日誌按鈕 -->
+        <button type="button" onclick="toggleDbModal()" class="flex items-center space-x-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition border border-slate-300">
+          <i class="fa-solid fa-database text-thsr-orange"></i>
+          <span class="hidden sm:inline">SQL 交易日誌</span>
+        </button>
+
+        <!-- 票務諮詢按鈕 -->
+        <button type="button" onclick="openAiChatModal()" class="flex items-center space-x-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white rounded-lg shadow-sm transition">
+          <i class="fa-solid fa-comments"></i>
+          <span class="hidden sm:inline">票務諮詢</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 流程步驟進度條 -->
+  <nav class="bg-white border-b border-slate-100 py-3 shadow-xs">
+    <div class="max-w-3xl mx-auto px-4">
+      <div class="flex items-center justify-between relative">
+        <div class="absolute left-0 top-1/2 -translate-y-1/2 h-0.5 bg-slate-200 w-full z-0"></div>
+        <div id="step-line-progress" class="absolute left-0 top-1/2 -translate-y-1/2 h-0.5 bg-thsr-orange transition-all duration-300 z-0" style="width: 0%;"></div>
+
+        <!-- 步驟 1 -->
+        <div class="relative z-10 flex flex-col items-center">
+          <div id="step-badge-1" class="w-8 h-8 rounded-full bg-thsr-orange text-white flex items-center justify-center font-bold text-xs shadow-md transition">
+            1
+          </div>
+          <span class="text-xs font-bold mt-1 text-thsr-orange" id="step-label-1">車次查詢</span>
+        </div>
+
+        <!-- 步驟 2 -->
+        <div class="relative z-10 flex flex-col items-center">
+          <div id="step-badge-2" class="w-8 h-8 rounded-full bg-slate-200 text-slate-500 flex items-center justify-center font-bold text-xs transition">
+            2
+          </div>
+          <span class="text-xs font-medium mt-1 text-slate-400" id="step-label-2">車次與選位</span>
+        </div>
+
+        <!-- 步驟 3 -->
+        <div class="relative z-10 flex flex-col items-center">
+          <div id="step-badge-3" class="w-8 h-8 rounded-full bg-slate-200 text-slate-500 flex items-center justify-center font-bold text-xs transition">
+            3
+          </div>
+          <span class="text-xs font-medium mt-1 text-slate-400" id="step-label-3">取票與完成</span>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- 主體操作區域 -->
+  <main class="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6">
+
+    <!-- 步驟 1: 車次查詢與快捷填單 -->
+    <section id="step-section-1" class="block">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- 左側：查詢表單 -->
+        <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8">
+          <div class="flex items-center justify-between pb-4 border-b border-slate-100 mb-6">
+            <h2 class="text-base sm:lg font-bold text-slate-900 flex items-center gap-2">
+              <i class="fa-solid fa-magnifying-glass text-thsr-orange"></i>
+              預訂單程車票
+            </h2>
+            <span class="text-xs text-slate-400 font-medium">支援即時查詢時刻表</span>
+          </div>
+
+          <form id="search-form" onsubmit="handleSearchSubmit(event)" class="space-y-5">
+            <!-- 起訖站選擇 -->
+            <div class="grid grid-cols-1 sm:grid-cols-11 gap-3 items-center">
+              <div class="sm:col-span-5 space-y-1">
+                <label class="text-xs font-semibold text-slate-600">出發站</label>
+                <div class="relative">
+                  <select id="start-station" class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:ring-2 focus:ring-orange-400 focus:outline-none transition">
+                    <!-- 車站由 JS 動態生成 -->
+                  </select>
+                  <i class="fa-solid fa-location-dot absolute left-3.5 top-3.5 text-slate-400 text-xs"></i>
+                </div>
+              </div>
+
+              <!-- 站點互換按鈕 -->
+              <div class="sm:col-span-1 flex justify-center pt-2 sm:pt-4">
+                <button type="button" onclick="swapStations()" title="交換站點" class="w-8 h-8 rounded-full border border-slate-300 hover:border-thsr-orange hover:text-thsr-orange flex items-center justify-center text-slate-500 bg-white transition shadow-xs">
+                  <i class="fa-solid fa-arrow-right-arrow-left text-xs"></i>
+                </button>
+              </div>
+
+              <div class="sm:col-span-5 space-y-1">
+                <label class="text-xs font-semibold text-slate-600">抵達站</label>
+                <div class="relative">
+                  <select id="end-station" class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:ring-2 focus:ring-orange-400 focus:outline-none transition">
+                    <!-- 車站由 JS 動態生成 -->
+                  </select>
+                  <i class="fa-solid fa-flag-checkered absolute left-3.5 top-3.5 text-slate-400 text-xs"></i>
+                </div>
+              </div>
+            </div>
+
+            <!-- 日期與時段 -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div class="space-y-1">
+                <label class="text-xs font-semibold text-slate-600">乘車日期</label>
+                <input type="date" id="travel-date" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:ring-2 focus:ring-orange-400 focus:outline-none transition">
+              </div>
+              <div class="space-y-1">
+                <label class="text-xs font-semibold text-slate-600">出發時段</label>
+                <select id="travel-time" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:ring-2 focus:ring-orange-400 focus:outline-none transition">
+                  <option value="06:00">06:00 以後</option>
+                  <option value="08:00">08:00 以後</option>
+                  <option value="10:00">10:00 以後</option>
+                  <option value="12:00">12:00 以後</option>
+                  <option value="14:00">14:00 以後</option>
+                  <option value="16:00">16:00 以後</option>
+                  <option value="18:00" selected>18:00 以後 (熱門時段)</option>
+                  <option value="20:00">20:00 以後</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- 車廂種類與人數 -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div class="space-y-1">
+                <label class="text-xs font-semibold text-slate-600">車廂等級</label>
+                <div class="flex space-x-2">
+                  <label class="flex-1 flex items-center justify-center border border-slate-300 rounded-xl p-2.5 text-xs font-medium cursor-pointer transition hover:bg-slate-50 has-[:checked]:border-thsr-orange has-[:checked]:bg-orange-50/50 has-[:checked]:text-thsr-darkOrange">
+                    <input type="radio" name="car-type" value="standard" class="hidden" checked>
+                    <span>標準車廂</span>
+                  </label>
+                  <label class="flex-1 flex items-center justify-center border border-slate-300 rounded-xl p-2.5 text-xs font-medium cursor-pointer transition hover:bg-slate-50 has-[:checked]:border-thsr-orange has-[:checked]:bg-orange-50/50 has-[:checked]:text-thsr-darkOrange">
+                    <input type="radio" name="car-type" value="business" class="hidden">
+                    <span>商務車廂</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="space-y-1">
+                <label class="text-xs font-semibold text-slate-600">全票乘客數</label>
+                <div class="flex items-center border border-slate-300 rounded-xl bg-slate-50 overflow-hidden">
+                  <button type="button" onclick="adjustPassengerCount(-1)" class="w-10 h-10 flex items-center justify-center hover:bg-slate-200 text-slate-600 font-bold transition">-</button>
+                  <input type="number" id="passenger-count" value="1" min="1" max="5" readonly class="flex-1 text-center bg-transparent text-sm font-bold focus:outline-none">
+                  <button type="button" onclick="adjustPassengerCount(1)" class="w-10 h-10 flex items-center justify-center hover:bg-slate-200 text-slate-600 font-bold transition">+</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 查詢送出鈕 -->
+            <button type="submit" class="w-full py-3 bg-thsr-orange hover:bg-thsr-darkOrange text-white font-bold rounded-xl shadow-lg shadow-orange-200 flex items-center justify-center space-x-2 transition transform active:scale-[0.99]">
+              <i class="fa-solid fa-train-subway"></i>
+              <span>查詢可用班次與座位</span>
+            </button>
+          </form>
+        </div>
+
+        <!-- 右側：快捷填單工具 與 營運聚合數據提示卡 -->
+        <div class="lg:col-span-5 flex flex-col gap-4">
+          <div class="bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-200/70 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
+            <div>
+              <div class="flex items-center space-x-2 text-thsr-orange mb-3">
+                <span class="p-2 bg-orange-100 rounded-lg text-base">
+                  <i class="fa-solid fa-wand-magic-sparkles"></i>
+                </span>
+                <div>
+                  <h3 class="font-bold text-slate-900 text-sm">自然語言快捷填單助手</h3>
+                  <span class="text-[11px] text-amber-700 font-medium">支援語意分析自動帶入</span>
+                </div>
+              </div>
+              <p class="text-xs text-slate-600 mb-4 leading-relaxed">
+                不想逐項手動選擇？直接輸入日常用語，系統將自動提取<b>起訖站</b>、<b>時段</b>與<b>人數</b>並填入左方表單：
+              </p>
+
+              <!-- 示範點選句 -->
+              <div class="space-y-2 mb-4">
+                <div class="text-[11px] font-semibold text-slate-500">點選範例快速體驗：</div>
+                <button type="button" onclick="applySamplePrompt('台北到台中兩張標準座晚上七點後')" class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-slate-50 text-xs border border-amber-200 text-slate-700 transition flex items-center justify-between">
+                  <span>「台北到台中兩張標準座晚上七點後」</span>
+                  <i class="fa-solid fa-arrow-turn-down-left text-amber-500"></i>
+                </button>
+                <button type="button" onclick="applySamplePrompt('板橋到左營1位商務車廂下午兩點')" class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-slate-50 text-xs border border-amber-200 text-slate-700 transition flex items-center justify-between">
+                  <span>「板橋到左營1位商務車廂下午兩點」</span>
+                  <i class="fa-solid fa-arrow-turn-down-left text-amber-500"></i>
+                </button>
+              </div>
+
+              <!-- 自然語言輸入框 -->
+              <textarea id="ai-input-text" rows="2" placeholder="在此輸入訂票口語需求..." class="w-full p-3 bg-white border border-amber-300 rounded-xl text-xs sm:text-sm focus:ring-2 focus:ring-amber-400 focus:outline-none resize-none"></textarea>
+            </div>
+
+            <div class="mt-3">
+              <button type="button" onclick="parseNaturalLanguageBooking()" class="w-full py-2.5 bg-slate-900 hover:bg-black text-white text-xs sm:text-sm font-semibold rounded-xl flex items-center justify-center space-x-2 transition">
+                <i class="fa-solid fa-bolt text-amber-400"></i>
+                <span>立即解析並填入表單</span>
+              </button>
+              <div id="ai-status-msg" class="text-center text-xs mt-2 text-slate-500 hidden"></div>
+            </div>
+          </div>
+
+          <!-- 聚合統計提示卡 (投影片 2.3 亮點展示) -->
+          <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 shadow-sm text-xs text-slate-700 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+              <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-sm shrink-0">
+                <i class="fa-solid fa-calculator"></i>
+              </div>
+              <div>
+                <div class="font-bold text-slate-900 text-xs">即時聚合分析模組 (Aggregate Engine)</div>
+                <div class="text-[11px] text-emerald-800">已啟用 COUNT(), SUM(), AVG() 與 HAVING 統計</div>
+              </div>
+            </div>
+            <button type="button" onclick="toggleAnalyticsModal()" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-[11px] transition shrink-0">
+              開啟報表
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- 步驟 2: 車次選擇與車廂劃位 -->
+    <section id="step-section-2" class="hidden space-y-6">
+      
+      <!-- 頂部資訊列與返回鍵 -->
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center space-x-4">
+          <button type="button" onclick="goToStep(1)" class="w-9 h-9 rounded-xl border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-600 transition">
+            <i class="fa-solid fa-arrow-left"></i>
+          </button>
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="trip-stations" class="text-base sm:text-lg font-bold text-slate-900">台北 → 左營</span>
+              <span id="trip-badge" class="px-2 py-0.5 text-xs bg-orange-100 text-thsr-orange font-semibold rounded-md">南下</span>
+            </div>
+            <div class="text-xs text-slate-500 flex items-center gap-3 mt-0.5">
+              <span id="trip-date-display">2026-10-24</span>
+              <span>•</span>
+              <span id="trip-passenger-display">1位乘客 (標準車廂)</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-50 text-amber-800 border border-amber-200 rounded-lg text-xs font-medium">
+            <i class="fa-solid fa-chart-line text-amber-500"></i> 班次熱度已依 GROUP BY 統計完成標籤
+          </span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- 左側：班次列表 -->
+        <div class="lg:col-span-6 space-y-3">
+          <div class="flex items-center justify-between px-1">
+            <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+              <i class="fa-solid fa-list-ul text-thsr-orange"></i> 符合條件班次
+            </h3>
+            <span class="text-xs text-slate-400">請選取欲搭乘班次</span>
+          </div>
+
+          <div id="train-list-container" class="space-y-3">
+            <!-- 由 JS 動態產生車次卡片 -->
+          </div>
+        </div>
+
+        <!-- 右側：車廂可視化選位地圖 (2 + 3) -->
+        <div class="lg:col-span-6 bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+              <div>
+                <h3 class="font-bold text-slate-900 text-sm flex items-center gap-2">
+                  <i class="fa-solid fa-couch text-thsr-orange"></i> 互動劃位地圖
+                </h3>
+                <span class="text-xs text-slate-400" id="current-carriage-label">第 6 車廂 (標準座)</span>
+              </div>
+
+              <!-- 快速配位按鈕 -->
+              <button type="button" onclick="autoSelectSeats()" class="px-2.5 py-1 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg border border-slate-200 transition">
+                <i class="fa-solid fa-magic mr-1"></i>系統自動劃位
+              </button>
+            </div>
+
+            <!-- 圖例說明 -->
+            <div class="flex items-center justify-center space-x-6 text-xs text-slate-600 mb-5 py-1.5 bg-slate-50 rounded-xl">
+              <div class="flex items-center space-x-1.5">
+                <div class="w-4 h-4 rounded bg-white border-2 border-slate-300"></div>
+                <span>可選</span>
+              </div>
+              <div class="flex items-center space-x-1.5">
+                <div class="w-4 h-4 rounded bg-thsr-orange border border-thsr-orange"></div>
+                <span>已選取</span>
+              </div>
+              <div class="flex items-center space-x-1.5">
+                <div class="w-4 h-4 rounded bg-slate-200 text-slate-400 flex items-center justify-center text-[10px]">✕</div>
+                <span>已售出</span>
+              </div>
+            </div>
+
+            <!-- 車廂走道與座位配置 (2 + 3 配置) -->
+            <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 max-w-sm mx-auto">
+              <!-- 行駛方向指示 -->
+              <div class="text-center text-[10px] text-slate-400 font-bold mb-3 tracking-widest uppercase">
+                ▲ 列車行駛方向 (前) ▲
+              </div>
+
+              <!-- 座位欄位英文字母標示 -->
+              <div class="grid grid-cols-6 gap-2 text-center text-xs font-bold text-slate-400 mb-2">
+                <div>A (窗)</div>
+                <div>B</div>
+                <div>C (道)</div>
+                <div class="text-[10px] text-slate-300 flex items-center justify-center">走道</div>
+                <div>D (道)</div>
+                <div>E (窗)</div>
+              </div>
+
+              <!-- 座位網格 -->
+              <div id="seat-grid-container" class="space-y-2">
+                <!-- 由 JS 渲染具體排數與按鈕 -->
+              </div>
+
+              <div class="text-center text-[10px] text-slate-400 font-bold mt-4 tracking-widest uppercase">
+                ▼ 車廂洗手間 / 行李區 (後) ▼
+              </div>
+            </div>
+          </div>
+
+          <!-- 選位結果與送出確認 -->
+          <div class="mt-6 pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div>
+              <div class="text-xs text-slate-500">已選座位：</div>
+              <div id="selected-seats-badge" class="text-sm font-bold text-thsr-orange">尚未選位</div>
+            </div>
+
+            <button type="button" onclick="confirmBookingAndPay()" id="confirm-booking-btn" disabled class="w-full sm:w-auto px-6 py-2.5 bg-slate-300 text-slate-500 font-bold rounded-xl transition cursor-not-allowed">
+              確認劃位並生成車票
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- 步驟 3: 訂單完成與取票碼 -->
+    <section id="step-section-3" class="hidden">
+      <div class="max-w-xl mx-auto bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
+        <!-- 頂部成功提示 -->
+        <div class="bg-emerald-500 text-white p-6 text-center">
+          <div class="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-2 text-xl">
+            <i class="fa-solid fa-check"></i>
+          </div>
+          <h2 class="text-xl font-bold">訂位劃位完成</h2>
+          <p class="text-xs text-emerald-100 mt-1">系統已完成資料庫交易並保留您的指定區間座位</p>
+        </div>
+
+        <!-- 車票詳細卡片 -->
+        <div class="p-6 space-y-5">
+          <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 flex items-center justify-between">
+            <div>
+              <span class="text-[11px] text-slate-400 block font-medium">訂位代號 (PNR)</span>
+              <span id="ticket-booking-code" class="text-lg font-mono font-bold text-thsr-darkOrange">T49999</span>
+            </div>
+            <div class="text-right">
+              <span class="text-[11px] text-slate-400 block font-medium">會員帳號 / 付款狀態</span>
+              <span class="inline-block px-2 py-0.5 text-xs bg-emerald-100 text-emerald-700 font-bold rounded-md">王大明 (1001) / 已付款</span>
+            </div>
+          </div>
+
+          <!-- 行程與車次資訊 -->
+          <div class="grid grid-cols-2 gap-4 py-2 border-b border-slate-100 text-sm">
+            <div>
+              <span class="text-xs text-slate-400 block">車次</span>
+              <span id="ticket-train-no" class="font-bold text-slate-800">0669 車次</span>
+            </div>
+            <div>
+              <span class="text-xs text-slate-400 block">乘車日期</span>
+              <span id="ticket-date" class="font-bold text-slate-800">2026-10-24</span>
+            </div>
+            <div>
+              <span class="text-xs text-slate-400 block">出發站 / 時間</span>
+              <span id="ticket-depart" class="font-bold text-slate-800">台北 18:11</span>
+            </div>
+            <div>
+              <span class="text-xs text-slate-400 block">抵達站 / 時間</span>
+              <span id="ticket-arrive" class="font-bold text-slate-800">左營 20:05</span>
+            </div>
+            <div>
+              <span class="text-xs text-slate-400 block">座位資訊</span>
+              <span id="ticket-seats" class="font-bold text-thsr-orange">6 車 1C</span>
+            </div>
+            <div>
+              <span class="text-xs text-slate-400 block">總金額</span>
+              <span id="ticket-price" class="font-bold text-slate-900">NT$ 1,490</span>
+            </div>
+          </div>
+
+          <!-- 乘車進站 QR Code 條碼模擬 -->
+          <div class="flex flex-col items-center justify-center p-4 bg-slate-50 rounded-2xl border border-slate-200">
+            <div class="w-36 h-36 bg-white p-2.5 rounded-xl border border-slate-300 shadow-xs flex items-center justify-center relative">
+              <div class="grid grid-cols-5 gap-1.5 w-full h-full p-1">
+                <div class="bg-slate-900 rounded-xs"></div><div class="bg-slate-900 rounded-xs"></div><div class="bg-slate-900 rounded-xs"></div><div class="bg-slate-200"></div><div class="bg-slate-900 rounded-xs"></div>
+                <div class="bg-slate-900 rounded-xs"></div><div class="bg-white"></div><div class="bg-slate-900 rounded-xs"></div><div class="bg-slate-900 rounded-xs"></div><div class="bg-slate-900 rounded-xs"></div>
+                <div class="bg-slate-900 rounded-xs"></div><div class="bg-slate-900 rounded-xs"></div><div class="bg-slate-200"></div><div class="bg-slate-900 rounded-xs"></div><div class="bg-white"></div>
+                <div class="bg-slate-200"></div><div class="bg-slate-900 rounded-xs"></div><div class="bg-slate-900 rounded-xs"></div><div class="bg-white"></div><div class="bg-slate-900 rounded-xs"></div>
+                <div class="bg-slate-900 rounded-xs"></div><div class="bg-slate-900 rounded-xs"></div><div class="bg-white"></div><div class="bg-slate-900 rounded-xs"></div><div class="bg-slate-900 rounded-xs"></div>
+              </div>
+              <div class="absolute inset-0 flex items-center justify-center">
+                <div class="bg-white p-1 rounded-md shadow-xs">
+                  <i class="fa-solid fa-train text-thsr-orange text-sm"></i>
+                </div>
+              </div>
+            </div>
+            <span class="text-[11px] text-slate-500 mt-2 font-mono">感應碼：THSR-GATE-PASS-2026</span>
+          </div>
+
+          <!-- 操作按鈕 -->
+          <div class="flex space-x-3 pt-2">
+            <button type="button" onclick="goToStep(1)" class="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs sm:text-sm transition">
+              返回首頁重新查詢
+            </button>
+            <button type="button" onclick="toggleDbModal()" class="flex-1 py-3 bg-thsr-orange hover:bg-thsr-darkOrange text-white font-bold rounded-xl text-xs sm:text-sm shadow-md shadow-orange-200 transition">
+              檢視此筆 SQL 寫入紀錄
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 彈窗 0: 營運數據聚合與分組統計儀表板 (完全對應 2.3 SQL SCRIPT 投影片第 9 頁) -->
+  <div id="analytics-modal" class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-2xl w-full overflow-hidden flex flex-col max-h-[85vh]">
+      <!-- 頂部標題 -->
+      <div class="bg-slate-900 text-white p-5 flex items-center justify-between border-b border-slate-800">
+        <div class="flex items-center space-x-3">
+          <div class="w-10 h-10 rounded-full bg-emerald-500/20 border border-emerald-500 text-emerald-400 flex items-center justify-center text-lg">
+            <i class="fa-solid fa-chart-pie"></i>
+          </div>
+          <div>
+            <h3 class="font-bold text-base text-white">高鐵營運數據統計儀表板 (Analytics Dashboard)</h3>
+            <span class="text-xs text-slate-400">對應章節：<code>2.3 聚合函式 (COUNT, SUM, AVG) 與 GROUP BY + HAVING</code></span>
+          </div>
+        </div>
+        <button type="button" onclick="toggleAnalyticsModal()" class="text-slate-400 hover:text-white transition">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <!-- 統計內容區 -->
+      <div class="p-6 overflow-y-auto space-y-5 text-xs custom-scrollbar">
+        <!-- 3 個聚合指標卡片 (Aggregate Cards) -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+            <div class="text-[11px] text-slate-400 font-semibold mb-1 flex items-center gap-1.5">
+              <i class="fa-solid fa-ticket text-thsr-orange"></i> COUNT(ticket_id)
+            </div>
+            <div class="text-xl font-mono font-bold text-slate-900" id="stat-total-tickets">7 張</div>
+            <div class="text-[10px] text-slate-500 mt-1">全系統總售出票數</div>
+          </div>
+
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+            <div class="text-[11px] text-slate-400 font-semibold mb-1 flex items-center gap-1.5">
+              <i class="fa-solid fa-coins text-amber-500"></i> SUM(ticket_price)
+            </div>
+            <div class="text-xl font-mono font-bold text-emerald-600" id="stat-total-revenue">NT$ 9,840</div>
+            <div class="text-[10px] text-slate-500 mt-1">累計總票務營收</div>
+          </div>
+
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+            <div class="text-[11px] text-slate-400 font-semibold mb-1 flex items-center gap-1.5">
+              <i class="fa-solid fa-chart-simple text-blue-500"></i> AVG(ticket_price)
+            </div>
+            <div class="text-xl font-mono font-bold text-blue-600" id="stat-avg-price">NT$ 1,406</div>
+            <div class="text-[10px] text-slate-500 mt-1">平均每張客單價</div>
+          </div>
+        </div>
+
+        <!-- SQL 語法展示框 -->
+        <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800 text-emerald-400 font-mono text-[11px] leading-relaxed">
+          <div class="text-slate-400 font-bold mb-1">// 投影片 2.3 執行的聚合 SQL 查詢：</div>
+          SELECT<br>
+          &nbsp;&nbsp;ts.schedule_id AS [排程編號],<br>
+          &nbsp;&nbsp;<span class="text-rose-400">COUNT(tk.ticket_id)</span> AS [售票張數],&nbsp;&nbsp;<span class="text-slate-500">-- COUNT</span><br>
+          &nbsp;&nbsp;<span class="text-amber-400">SUM(tk.ticket_price)</span> AS [總營收],&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="text-slate-500">-- SUM</span><br>
+          &nbsp;&nbsp;<span class="text-blue-400">AVG(tk.ticket_price)</span> AS [平均票價]&nbsp;&nbsp;&nbsp;<span class="text-slate-500">-- AVG</span><br>
+          FROM TrainSchedule ts<br>
+          JOIN Ticket tk ON ts.schedule_id = tk.schedule_id<br>
+          <span class="text-purple-400 font-bold">GROUP BY ts.schedule_id</span><br>
+          <span class="text-purple-400 font-bold">HAVING COUNT(tk.ticket_id) &gt;= <span id="having-val-preview">2</span>;</span>
+        </div>
+
+        <!-- HAVING 篩選器與分組結果表格 -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <h4 class="font-bold text-slate-800 text-xs flex items-center gap-1.5">
+              <i class="fa-solid fa-table-list text-thsr-orange"></i>
+              GROUP BY 車次分組計算結果
+            </h4>
+            <div class="flex items-center space-x-2">
+              <span class="text-[11px] text-slate-500 font-medium">HAVING 篩選門檻 (張數 &ge;)：</span>
+              <select id="having-filter-select" onchange="renderAnalyticsTable()" class="px-2 py-1 bg-slate-100 border border-slate-300 rounded-lg text-xs font-bold text-slate-700 focus:outline-none">
+                <option value="1">1 (顯示所有班次)</option>
+                <option value="2" selected>2 (熱門班次標準)</option>
+                <option value="3">3 (極熱門班次)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="border border-slate-200 rounded-xl overflow-hidden">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead class="bg-slate-100 text-slate-600 font-bold text-[11px]">
+                <tr>
+                  <th class="p-2.5">車次代碼 (Schedule)</th>
+                  <th class="p-2.5">類型 / 標籤</th>
+                  <th class="p-2.5 text-right">COUNT (售出張數)</th>
+                  <th class="p-2.5 text-right">SUM (班次總營收)</th>
+                  <th class="p-2.5 text-right">AVG (平均客單價)</th>
+                </tr>
+              </thead>
+              <tbody id="analytics-table-body" class="divide-y divide-slate-100 bg-white">
+                <!-- 由 JS 動態注入統計資料 -->
+              </tbody>
+            </table>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-2">
+            💡 系統說明：前端車次清單上的「<b>熱門尖峰</b>」標籤，即由本 `HAVING COUNT >= 2` 動態分組統計運算所提供。
+          </p>
+        </div>
+      </div>
+
+      <!-- 底部關閉按鈕 -->
+      <div class="p-3 bg-slate-50 border-t border-slate-200 text-right">
+        <button type="button" onclick="toggleAnalyticsModal()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl font-bold text-xs transition">
+          關閉
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 彈窗 1: 會員專區 (對應 2.1 E-R Model: Member, Booking, Ticket) -->
+  <div id="member-modal" class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col max-h-[85vh]">
+      <!-- 頂部標題 -->
+      <div class="bg-slate-900 text-white p-5 flex items-center justify-between border-b border-slate-800">
+        <div class="flex items-center space-x-3">
+          <div class="w-10 h-10 rounded-full bg-thsr-orange/20 border border-thsr-orange text-thsr-orange flex items-center justify-center text-lg">
+            <i class="fa-solid fa-id-card"></i>
+          </div>
+          <div>
+            <h3 class="font-bold text-base text-white">高鐵會員專區 (Member Center)</h3>
+            <span class="text-xs text-slate-400">對應資料表：<code>Member</code> 實體與個人資料</span>
+          </div>
+        </div>
+        <button type="button" onclick="toggleMemberModal()" class="text-slate-400 hover:text-white transition">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <!-- 會員資料與歷史訂位列表 -->
+      <div class="p-6 overflow-y-auto space-y-5 text-xs custom-scrollbar">
+        <!-- 會員基本卡片 -->
+        <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200">
+          <div class="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
+            <span class="font-bold text-slate-800 text-sm">會員個人檔案 (Member Profile)</span>
+            <span class="px-2 py-0.5 bg-emerald-100 text-emerald-700 font-semibold rounded text-[11px]">有效會員</span>
+          </div>
+          <div class="grid grid-cols-2 gap-3 text-slate-600">
+            <div><span class="text-slate-400 block text-[11px]">會員編號 (member_id)</span><b class="text-slate-800 font-mono" id="m-id">1001</b></div>
+            <div><span class="text-slate-400 block text-[11px]">姓名 (name)</span><b class="text-slate-800" id="m-name">王大明</b></div>
+            <div><span class="text-slate-400 block text-[11px]">手機號碼 (phone)</span><b class="text-slate-800 font-mono" id="m-phone">0912-345-678</b></div>
+            <div><span class="text-slate-400 block text-[11px]">電子信箱 (email)</span><b class="text-slate-800" id="m-email">daming.wang@example.com</b></div>
+            <div class="col-span-2"><span class="text-slate-400 block text-[11px]">註冊日期 (register_date)</span><b class="text-slate-800 font-mono">2025-01-15 14:22:10</b></div>
+          </div>
+        </div>
+
+        <!-- 歷史訂單紀錄 (Booking Table 關聯) -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <h4 class="font-bold text-slate-800 text-xs flex items-center gap-1.5">
+              <i class="fa-solid fa-clock-rotate-left text-thsr-orange"></i>
+              我的訂位紀錄 (關聯 Booking & Ticket 表)
+            </h4>
+            <span class="text-[11px] text-slate-400" id="m-booking-count">共 1 筆</span>
+          </div>
+
+          <div id="member-bookings-list" class="space-y-2.5">
+            <!-- 初始一筆模擬歷史訂位 -->
+            <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
+              <div>
+                <div class="flex items-center gap-2 mb-1">
+                  <span class="font-mono font-bold text-slate-900 text-sm">訂單 #882104</span>
+                  <span class="px-1.5 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-700 font-bold">PAID</span>
+                </div>
+                <div class="text-[11px] text-slate-500">
+                  0669 次 • 台北 → 左營 • 1位 (6車 1C)
+                </div>
+                <div class="text-[10px] text-slate-400 mt-0.5 font-mono">
+                  訂單時間：2026-10-20 18:30:15
+                </div>
+              </div>
+              <div class="text-right">
+                <span class="font-bold text-slate-900 text-sm">NT$ 1,490</span>
+                <span class="block text-[10px] text-slate-400 font-mono">代碼: T98213</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部關閉按鈕 -->
+      <div class="p-3 bg-slate-50 border-t border-slate-200 text-right">
+        <button type="button" onclick="toggleMemberModal()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl font-bold text-xs transition">
+          關閉
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 彈窗 2: 票務客服諮詢 (對應 FAQ_Knowledge & CustomerServiceLog) -->
+  <div id="ai-chat-modal" class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden flex flex-col h-[500px]">
+      <!-- 頂部 -->
+      <div class="bg-gradient-to-r from-orange-500 to-amber-500 text-white p-4 flex items-center justify-between">
+        <div class="flex items-center space-x-2">
+          <div class="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">
+            <i class="fa-solid fa-comments text-sm"></i>
+          </div>
+          <div>
+            <div class="font-bold text-sm">高鐵票務諮詢小幫手</div>
+            <div class="text-[10px] text-orange-100">退改票規章與乘車服務問答</div>
+          </div>
+        </div>
+        <button type="button" onclick="closeAiChatModal()" class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition">
+          <i class="fa-solid fa-xmark text-xs"></i>
+        </button>
+      </div>
+
+      <!-- 對話內容區 -->
+      <div id="chat-messages" class="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50 text-xs custom-scrollbar">
+        <div class="flex items-start gap-2">
+          <div class="w-7 h-7 rounded-full bg-orange-100 text-thsr-orange flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-train text-xs"></i>
+          </div>
+          <div class="bg-white p-3 rounded-2xl rounded-tl-none border border-slate-200 shadow-xs max-w-[85%] text-slate-700 leading-relaxed">
+            您好，<b>王大明</b> 會員！我是高鐵票務諮詢服務。您可以詢問我：
+            <ul class="list-disc pl-4 mt-1 text-slate-500 space-y-0.5">
+              <li>退票手續費與相關規定？</li>
+              <li>行李攜帶尺寸與重量限制？</li>
+              <li>早鳥優惠折扣時程？</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- 對話輸入 -->
+      <div class="p-3 bg-white border-t border-slate-200 flex gap-2">
+        <input type="text" id="chat-input" placeholder="輸入問題..." class="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-none focus:ring-1 focus:ring-orange-400" onkeydown="if(event.key==='Enter') sendChatMessage()">
+        <button type="button" onclick="sendChatMessage()" class="px-3.5 py-2 bg-thsr-orange hover:bg-thsr-darkOrange text-white rounded-xl text-xs font-bold transition">
+          發送
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 彈窗 3: 後端資料庫交易監控面版 (Database Inspector Modal) -->
+  <div id="db-modal" class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-slate-900 text-slate-100 rounded-3xl shadow-2xl max-w-3xl w-full overflow-hidden flex flex-col max-h-[85vh]">
+      <!-- 頂部 -->
+      <div class="bg-slate-800 px-6 py-4 flex items-center justify-between border-b border-slate-700">
+        <div class="flex items-center space-x-2">
+          <i class="fa-solid fa-database text-thsr-orange text-lg"></i>
+          <div>
+            <h3 class="font-bold text-sm text-white">後端資料庫交易日誌 (Database Transaction Log)</h3>
+            <span class="text-[11px] text-slate-400">關聯資料表與 SQL 語句即時執行狀態</span>
+          </div>
+        </div>
+        <button type="button" onclick="toggleDbModal()" class="text-slate-400 hover:text-white transition">
+          <i class="fa-solid fa-xmark text-base"></i>
+        </button>
+      </div>
+
+      <!-- SQL 顯示區 -->
+      <div class="p-6 overflow-y-auto space-y-5 text-xs font-mono custom-scrollbar">
+        <div>
+          <div class="text-slate-400 font-bold mb-2 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            目前執行之 SQL 語句與狀態：
+          </div>
+          <pre id="current-sql-view" class="bg-slate-950 p-4 rounded-xl text-emerald-400 overflow-x-auto border border-slate-800 leading-relaxed font-mono">
+-- 等待操作觸發 SQL 交易 --</pre>
+        </div>
+
+        <!-- 記憶體 Mock 資料表狀態 -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="bg-slate-950 p-3 rounded-xl border border-slate-800">
+            <div class="text-thsr-orange font-bold text-[11px] mb-2">📋 Booking 資料表 (外鍵: member_id)</div>
+            <div id="db-booking-table" class="text-[10px] text-slate-300">
+              目前暫無最新寫入紀錄
+            </div>
+          </div>
+          <div class="bg-slate-950 p-3 rounded-xl border border-slate-800">
+            <div class="text-thsr-orange font-bold text-[11px] mb-2">🎫 Ticket 資料表 (劃位清單)</div>
+            <div id="db-ticket-table" class="text-[10px] text-slate-300">
+              目前暫無劃位紀錄
+            </div>
+          </div>
+        </div>
+
+        <div class="text-[11px] text-slate-400 bg-slate-800/60 p-3 rounded-xl border border-slate-700">
+          💡 <b>會員關聯機制</b>：訂單寫入時自動帶入 <code class="text-amber-300">Booking.member_id = 1001</code>，確保符合 2.1 E-R Model 中 <b>Member places Booking (1:N)</b> 之關聯約束。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 底部 Footer -->
+  <footer class="bg-white border-t border-slate-200 mt-12 py-5 text-center text-xs text-slate-400">
+    <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
+      <p>© 2026 台灣高鐵智慧訂位系統 - 資料庫專題成果</p>
+      <div class="flex items-center gap-3 text-slate-500">
+        <span>關聯式資料庫設計</span>
+        <span>•</span>
+        <span>防超賣交易控制</span>
+        <span>•</span>
+        <span>營運統計 GROUP BY 分析</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==============================================
+       核心 JavaScript 業務邏輯與資料庫模擬
+       ============================================== -->
+  <script>
+    // 1. 全線車站清單 (包含站序 stop_sequence)
+    const STATIONS = [
+      { id: 1, name: "南港", seq: 1 },
+      { id: 2, name: "台北", seq: 2 },
+      { id: 3, name: "板橋", seq: 3 },
+      { id: 4, name: "桃園", seq: 4 },
+      { id: 5, name: "新竹", seq: 5 },
+      { id: 6, name: "苗栗", seq: 6 },
+      { id: 7, name: "台中", seq: 7 },
+      { id: 8, name: "彰化", seq: 8 },
+      { id: 9, name: "雲林", seq: 9 },
+      { id: 10, name: "嘉義", seq: 10 },
+      { id: 11, name: "台南", seq: 11 },
+      { id: 12, name: "左營", seq: 12 }
+    ];
+
+    // 2. 模擬會員資料 (對應 2.1 E-R Model 中的 Member 實體)
+    const CURRENT_MEMBER = {
+      memberId: 1001,
+      name: "王大明",
+      phone: "0912-345-678",
+      email: "daming.wang@example.com",
+      registerDate: "2025-01-15 14:22:10"
+    };
+
+    // 3. 模擬車次資料庫 (對應 TrainSchedule 與 Train)
+    const MOCK_TRAINS = [
+      {
+        scheduleId: 101,
+        trainId: 1,
+        trainNo: "0669",
+        depart: "18:11",
+        arrive: "20:05",
+        duration: "1小時54分",
+        stops: "台北、板橋、台中、左營",
+        type: "直達班次",
+        aiTag: "熱門尖峰",
+        aiNote: "預測此班次空位緊張，建議即早劃位",
+        discount: null,
+        standardPrice: 1490,
+        businessPrice: 2440
+      },
+      {
+        scheduleId: 102,
+        trainId: 2,
+        trainNo: "0849",
+        depart: "18:31",
+        arrive: "20:45",
+        duration: "2小時14分",
+        stops: "各站皆停",
+        type: "全線班次",
+        aiTag: "平穩推薦",
+        aiNote: "座位充裕，靠窗選位率高達 82%",
+        discount: "9折優惠",
+        standardPrice: 1340,
+        businessPrice: 2280
+      },
+      {
+        scheduleId: 103,
+        trainId: 3,
+        trainNo: "0675",
+        depart: "19:11",
+        arrive: "21:05",
+        duration: "1小時54分",
+        stops: "台北、板橋、台中、左營",
+        type: "推薦離峰",
+        aiTag: "早鳥優惠",
+        aiNote: "預測離峰客流，享早鳥限量折扣",
+        discount: "8折特惠",
+        standardPrice: 1190,
+        businessPrice: 2050
+      }
+    ];
+
+    // 4. 模擬歷史售票資料 (供 2.3 GROUP BY + HAVING 聚合統計演算)
+    const MOCK_TICKETS_DATABASE = [
+      { ticket_id: 501, schedule_id: 101, ticket_price: 1490 },
+      { ticket_id: 502, schedule_id: 101, ticket_price: 1490 },
+      { ticket_id: 503, schedule_id: 101, ticket_price: 1490 },
+      { ticket_id: 504, schedule_id: 101, ticket_price: 2440 },
+      { ticket_id: 505, schedule_id: 102, ticket_price: 1340 },
+      { ticket_id: 506, schedule_id: 102, ticket_price: 1340 },
+      { ticket_id: 507, schedule_id: 103, ticket_price: 1190 }
+    ];
+
+    // 5. 全域狀態管理
+    const appState = {
+      step: 1,
+      currentMember: CURRENT_MEMBER,
+      startStation: 2, // 台北 (ID: 2)
+      endStation: 12,  // 左營 (ID: 12)
+      travelDate: "2026-10-24",
+      travelTime: "18:00",
+      carType: "standard",
+      passengerCount: 1,
+      selectedTrain: null,
+      selectedSeats: [],
+      occupiedSeats: ["2A", "2B", "3C", "4D", "4E"]
+    };
+
+    // 6. 頁面初始化
+    window.addEventListener("DOMContentLoaded", () => {
+      const today = new Date();
+      const todayStr = today.toISOString().split("T")[0];
+      const dateInput = document.getElementById("travel-date");
+      if (dateInput) {
+        dateInput.value = todayStr;
+        appState.travelDate = todayStr;
+      }
+      initStationOptions();
+      renderAnalyticsTable();
+    });
+
+    // 初始化車站下拉選單
+    function initStationOptions() {
+      const startSelect = document.getElementById("start-station");
+      const endSelect = document.getElementById("end-station");
+
+      startSelect.innerHTML = "";
+      endSelect.innerHTML = "";
+
+      STATIONS.forEach(st => {
+        const opt1 = new Option(st.name, st.id);
+        const opt2 = new Option(st.name, st.id);
+        startSelect.add(opt1);
+        endSelect.add(opt2);
+      });
+
+      startSelect.value = appState.startStation;
+      endSelect.value = appState.endStation;
+    }
+
+    // 交換起訖站
+    function swapStations() {
+      const startSelect = document.getElementById("start-station");
+      const endSelect = document.getElementById("end-station");
+      const temp = startSelect.value;
+      startSelect.value = endSelect.value;
+      endSelect.value = temp;
+    }
+
+    // 增減乘客人數
+    function adjustPassengerCount(delta) {
+      const countInput = document.getElementById("passenger-count");
+      let val = parseInt(countInput.value) + delta;
+      if (val >= 1 && val <= 5) {
+        countInput.value = val;
+        appState.passengerCount = val;
+      }
+    }
+
+    // 會員彈窗開啟/關閉
+    function toggleMemberModal() {
+      const modal = document.getElementById("member-modal");
+      modal.classList.toggle("hidden");
+    }
+
+    // 營運統計彈窗開啟/關閉
+    function toggleAnalyticsModal() {
+      const modal = document.getElementById("analytics-modal");
+      modal.classList.toggle("hidden");
+      if (!modal.classList.contains("hidden")) {
+        renderAnalyticsTable();
+      }
+    }
+
+    // 實作 2.3 聚合函式 (COUNT, SUM, AVG) 與 GROUP BY + HAVING 演算法
+    function renderAnalyticsTable() {
+      const minCount = parseInt(document.getElementById("having-filter-select").value) || 2;
+      document.getElementById("having-val-preview").textContent = minCount;
+
+      // 1. 執行 GROUP BY ts.schedule_id 分組統計
+      const grouped = {};
+      MOCK_TICKETS_DATABASE.forEach(ticket => {
+        if (!grouped[ticket.schedule_id]) {
+          grouped[ticket.schedule_id] = {
+            scheduleId: ticket.schedule_id,
+            count: 0,
+            sum: 0,
+            prices: []
+          };
+        }
+        grouped[ticket.schedule_id].count += 1;
+        grouped[ticket.schedule_id].sum += ticket.ticket_price;
+        grouped[ticket.schedule_id].prices.push(ticket.ticket_price);
+      });
+
+      // 2. 全系統總計 (COUNT, SUM, AVG)
+      const totalTickets = MOCK_TICKETS_DATABASE.length;
+      const totalRevenue = MOCK_TICKETS_DATABASE.reduce((acc, cur) => acc + cur.ticket_price, 0);
+      const avgPrice = Math.round(totalRevenue / totalTickets);
+
+      document.getElementById("stat-total-tickets").textContent = `${totalTickets} 張`;
+      document.getElementById("stat-total-revenue").textContent = `NT$ ${totalRevenue.toLocaleString()}`;
+      document.getElementById("stat-avg-price").textContent = `NT$ ${avgPrice.toLocaleString()}`;
+
+      // 3. 執行 HAVING COUNT >= minCount 條件篩選
+      const tbody = document.getElementById("analytics-table-body");
+      tbody.innerHTML = "";
+
+      Object.values(grouped).forEach(g => {
+        const trainInfo = MOCK_TRAINS.find(t => t.scheduleId === g.scheduleId);
+        const avg = Math.round(g.sum / g.count);
+        const isQualified = g.count >= minCount;
+
+        if (isQualified) {
+          const tr = document.createElement("tr");
+          tr.className = "hover:bg-slate-50 transition";
+          tr.innerHTML = `
+            <td class="p-2.5 font-bold font-mono text-slate-800">
+              #${g.scheduleId} (${trainInfo ? trainInfo.trainNo + '次' : '車次'})
+            </td>
+            <td class="p-2.5">
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold ${g.count >= 3 ? 'bg-rose-100 text-rose-700' : 'bg-orange-100 text-thsr-darkOrange'}">
+                ${trainInfo ? trainInfo.aiTag : '營運中'}
+              </span>
+            </td>
+            <td class="p-2.5 text-right font-mono font-bold text-slate-900">${g.count} 張</td>
+            <td class="p-2.5 text-right font-mono font-bold text-emerald-600">NT$ ${g.sum.toLocaleString()}</td>
+            <td class="p-2.5 text-right font-mono text-blue-600">NT$ ${avg.toLocaleString()}</td>
+          `;
+          tbody.appendChild(tr);
+        }
+      });
+    }
+
+    // 步驟切換邏輯
+    function goToStep(stepNumber) {
+      appState.step = stepNumber;
+
+      document.getElementById("step-section-1").classList.toggle("hidden", stepNumber !== 1);
+      document.getElementById("step-section-2").classList.toggle("hidden", stepNumber !== 2);
+      document.getElementById("step-section-3").classList.toggle("hidden", stepNumber !== 3);
+
+      const progressBar = document.getElementById("step-line-progress");
+      if (stepNumber === 1) progressBar.style.width = "0%";
+      if (stepNumber === 2) progressBar.style.width = "50%";
+      if (stepNumber === 3) progressBar.style.width = "100%";
+
+      for (let i = 1; i <= 3; i++) {
+        const badge = document.getElementById(`step-badge-${i}`);
+        const label = document.getElementById(`step-label-${i}`);
+        if (i <= stepNumber) {
+          badge.className = "w-8 h-8 rounded-full bg-thsr-orange text-white flex items-center justify-center font-bold text-xs shadow-md transition";
+          label.className = "text-xs font-bold mt-1 text-thsr-orange";
+        } else {
+          badge.className = "w-8 h-8 rounded-full bg-slate-200 text-slate-500 flex items-center justify-center font-bold text-xs transition";
+          label.className = "text-xs font-medium mt-1 text-slate-400";
+        }
+      }
+
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    // 步驟 1: 送出查詢 (完全符合 2.2 Schema 命名)
+    function handleSearchSubmit(e) {
+      e.preventDefault();
+      const start = parseInt(document.getElementById("start-station").value);
+      const end = parseInt(document.getElementById("end-station").value);
+
+      if (start === end) {
+        showTemporaryNotice("出發站與抵達站不能相同，請重新選擇！");
+        return;
+      }
+
+      appState.startStation = start;
+      appState.endStation = end;
+      appState.travelDate = document.getElementById("travel-date").value;
+      appState.travelTime = document.getElementById("travel-time").value;
+      appState.carType = document.querySelector('input[name="car-type"]:checked').value;
+      appState.passengerCount = parseInt(document.getElementById("passenger-count").value);
+      appState.selectedSeats = [];
+
+      const startObj = STATIONS.find(s => s.id === start);
+      const endObj = STATIONS.find(s => s.id === end);
+      const isSouth = startObj.seq < endObj.seq;
+
+      document.getElementById("trip-stations").textContent = `${startObj.name} → ${endObj.name}`;
+      const tripBadge = document.getElementById("trip-badge");
+      tripBadge.textContent = isSouth ? "南下" : "北上";
+      tripBadge.className = isSouth ? "px-2 py-0.5 text-xs bg-orange-100 text-thsr-orange font-semibold rounded-md" : "px-2 py-0.5 text-xs bg-blue-100 text-blue-700 font-semibold rounded-md";
+
+      document.getElementById("trip-date-display").textContent = appState.travelDate;
+      document.getElementById("trip-passenger-display").textContent = `${appState.passengerCount} 位乘客 (${appState.carType === 'standard' ? '標準車廂' : '商務車廂'})`;
+
+      appState.selectedTrain = MOCK_TRAINS[0];
+
+      renderTrainList();
+      renderSeatMap();
+      updateSeatSummaryUI();
+
+      // 更新 SQL 監控日誌：符合 Schema 命名規範
+      updateSqlView(`-- [查詢可用車次] 透過 ScheduleStop 雙表自關聯比對站序 (stop_sequence)
+SELECT 
+    s.schedule_id,
+    t.train_number,
+    st1.departure_time,
+    st2.arrival_time
+FROM TrainSchedule s
+JOIN Train t ON s.train_id = t.train_id
+JOIN ScheduleStop st1 ON s.schedule_id = st1.schedule_id AND st1.station_id = ${start}
+JOIN ScheduleStop st2 ON s.schedule_id = st2.schedule_id AND st2.station_id = ${end}
+WHERE s.travel_date = '${appState.travelDate}'
+  AND st1.departure_time >= '${appState.travelTime}'
+  AND st1.stop_sequence ${isSouth ? '<' : '>'} st2.stop_sequence
+ORDER BY st1.departure_time ASC;`);
+
+      goToStep(2);
+    }
+
+    // 渲染車次卡片列表
+    function renderTrainList() {
+      const container = document.getElementById("train-list-container");
+      container.innerHTML = "";
+
+      MOCK_TRAINS.forEach((train) => {
+        const isSelected = appState.selectedTrain && appState.selectedTrain.trainNo === train.trainNo;
+        const price = appState.carType === "standard" ? train.standardPrice : train.businessPrice;
+
+        const card = document.createElement("div");
+        card.className = `p-4 rounded-2xl border cursor-pointer transition-all ${
+          isSelected 
+            ? "border-thsr-orange bg-orange-50/40 shadow-sm ring-1 ring-thsr-orange" 
+            : "border-slate-200 bg-white hover:border-slate-300 hover:shadow-xs"
+        }`;
+        card.onclick = () => {
+          appState.selectedTrain = train;
+          renderTrainList();
+          renderSeatMap();
+        };
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center space-x-2">
+              <span class="font-mono font-bold text-base text-slate-900">${train.trainNo} 次</span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600">${train.type}</span>
+              ${train.discount ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700">${train.discount}</span>` : ''}
+            </div>
+            <div class="text-right">
+              <span class="text-xs text-slate-400">全票</span>
+              <span class="text-base font-bold text-slate-900 ml-1">NT$ ${price}</span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between text-xs text-slate-600 mb-2">
+            <div class="flex items-center space-x-2">
+              <span class="font-bold text-slate-900 text-sm">${train.depart}</span>
+              <span class="text-slate-400">→</span>
+              <span class="font-bold text-slate-900 text-sm">${train.arrive}</span>
+              <span class="text-slate-400 text-[11px]">(${train.duration})</span>
+            </div>
+            <span class="text-xs font-semibold ${isSelected ? 'text-thsr-orange' : 'text-slate-400'}">
+              ${isSelected ? '<i class="fa-solid fa-circle-check mr-1"></i>已選取' : '點擊選取'}
+            </span>
+          </div>
+
+          <div class="text-[11px] text-amber-800 bg-amber-50/80 px-2.5 py-1.5 rounded-lg flex items-center justify-between">
+            <span><i class="fa-solid fa-chart-pie mr-1 text-amber-600"></i>${train.aiNote}</span>
+            <span class="font-semibold text-amber-700">${train.aiTag}</span>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    // 渲染車廂 2+3 座位圖
+    function renderSeatMap() {
+      const container = document.getElementById("seat-grid-container");
+      container.innerHTML = "";
+
+      const rows = [1, 2, 3, 4, 5];
+      const leftCols = ["A", "B", "C"];
+      const rightCols = ["D", "E"];
+
+      rows.forEach(r => {
+        const rowDiv = document.createElement("div");
+        rowDiv.className = "grid grid-cols-6 gap-2 items-center";
+
+        leftCols.forEach(col => {
+          const seatId = `${r}${col}`;
+          rowDiv.appendChild(createSeatButton(seatId));
+        });
+
+        const aisleDiv = document.createElement("div");
+        aisleDiv.className = "text-center text-[10px] text-slate-400 font-mono";
+        aisleDiv.textContent = r;
+        rowDiv.appendChild(aisleDiv);
+
+        rightCols.forEach(col => {
+          const seatId = `${r}${col}`;
+          rowDiv.appendChild(createSeatButton(seatId));
+        });
+
+        container.appendChild(rowDiv);
+      });
+    }
+
+    // 產生單一座位按鈕
+    function createSeatButton(seatId) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const isOccupied = appState.occupiedSeats.includes(seatId);
+      const isSelected = appState.selectedSeats.includes(seatId);
+
+      btn.className = "h-8 rounded-lg text-xs font-bold seat-transition flex items-center justify-center ";
+
+      if (isOccupied) {
+        btn.className += "bg-slate-200 text-slate-400 cursor-not-allowed border border-slate-200";
+        btn.textContent = "✕";
+        btn.disabled = true;
+      } else if (isSelected) {
+        btn.className += "bg-thsr-orange text-white shadow-sm scale-95 border border-thsr-orange";
+        btn.textContent = seatId;
+        btn.onclick = () => toggleSeat(seatId);
+      } else {
+        btn.className += "bg-white hover:bg-orange-50 text-slate-700 border-2 border-slate-200 hover:border-thsr-orange";
+        btn.textContent = seatId;
+        btn.onclick = () => toggleSeat(seatId);
+      }
+
+      return btn;
+    }
+
+    // 劃位切換邏輯
+    function toggleSeat(seatId) {
+      const idx = appState.selectedSeats.indexOf(seatId);
+      if (idx > -1) {
+        appState.selectedSeats.splice(idx, 1);
+      } else {
+        if (appState.selectedSeats.length >= appState.passengerCount) {
+          appState.selectedSeats.shift();
+        }
+        appState.selectedSeats.push(seatId);
+      }
+      renderSeatMap();
+      updateSeatSummaryUI();
+    }
+
+    // 自動劃位
+    function autoSelectSeats() {
+      const availableSeats = [];
+      for (let r = 1; r <= 5; r++) {
+        for (let col of ["A", "B", "C", "D", "E"]) {
+          const s = `${r}${col}`;
+          if (!appState.occupiedSeats.includes(s)) {
+            availableSeats.push(s);
+          }
+        }
+      }
+
+      appState.selectedSeats = availableSeats.slice(0, appState.passengerCount);
+      renderSeatMap();
+      updateSeatSummaryUI();
+    }
+
+    // 更新劃位摘要 UI
+    function updateSeatSummaryUI() {
+      const summaryText = document.getElementById("selected-seats-badge");
+      const confirmBtn = document.getElementById("confirm-booking-btn");
+
+      if (appState.selectedSeats.length === 0) {
+        summaryText.textContent = `尚未選位 (需選 ${appState.passengerCount} 位)`;
+        confirmBtn.disabled = true;
+        confirmBtn.className = "w-full sm:w-auto px-6 py-2.5 bg-slate-200 text-slate-400 font-bold rounded-xl transition cursor-not-allowed";
+      } else if (appState.selectedSeats.length < appState.passengerCount) {
+        summaryText.textContent = `已選 ${appState.selectedSeats.join(", ")} (尚缺 ${appState.passengerCount - appState.selectedSeats.length} 位)`;
+        confirmBtn.disabled = true;
+        confirmBtn.className = "w-full sm:w-auto px-6 py-2.5 bg-slate-200 text-slate-400 font-bold rounded-xl transition cursor-not-allowed";
+      } else {
+        summaryText.textContent = `${appState.selectedSeats.join(", ")} (已完成劃位)`;
+        confirmBtn.disabled = false;
+        confirmBtn.className = "w-full sm:w-auto px-6 py-2.5 bg-thsr-orange hover:bg-thsr-darkOrange text-white font-bold rounded-xl shadow-lg shadow-orange-200 transition";
+      }
+    }
+
+    // 確認劃位並生成車票 (包含 Member 實體外鍵關聯與即時寫入聚合紀錄)
+    function confirmBookingAndPay() {
+      if (appState.selectedSeats.length !== appState.passengerCount) {
+        showTemporaryNotice(`請先選滿 ${appState.passengerCount} 個座位！`);
+        return;
+      }
+
+      const bookingId = Math.floor(100000 + Math.random() * 900000);
+      const code = "T" + Math.floor(10000 + Math.random() * 90000);
+      const train = appState.selectedTrain || MOCK_TRAINS[0];
+      const singlePrice = appState.carType === "standard" ? train.standardPrice : train.businessPrice;
+      const totalPrice = singlePrice * appState.selectedSeats.length;
+
+      const startObj = STATIONS.find(s => s.id === appState.startStation) || STATIONS[1];
+      const endObj = STATIONS.find(s => s.id === appState.endStation) || STATIONS[11];
+
+      document.getElementById("ticket-booking-code").textContent = code;
+      document.getElementById("ticket-train-no").textContent = `${train.trainNo} 車次 (${train.type})`;
+      document.getElementById("ticket-date").textContent = appState.travelDate;
+      document.getElementById("ticket-depart").textContent = `${startObj.name} ${train.depart}`;
+      document.getElementById("ticket-arrive").textContent = `${endObj.name} ${train.arrive}`;
+      document.getElementById("ticket-seats").textContent = appState.selectedSeats.map(s => `6 車 ${s}`).join(", ");
+      document.getElementById("ticket-price").textContent = `NT$ ${totalPrice.toLocaleString()}`;
+
+      // 即時將新購車票同步加入聚合統計資料庫
+      appState.selectedSeats.forEach((_, idx) => {
+        MOCK_TICKETS_DATABASE.push({
+          ticket_id: Math.floor(600 + Math.random() * 300),
+          schedule_id: train.scheduleId,
+          ticket_price: singlePrice
+        });
+      });
+      renderAnalyticsTable(); // 重新計算 SUM, COUNT, AVG
+
+      // 嚴謹更新 SQL 日誌
+      updateSqlView(`-- [SQL 交易執行] 建立會員訂單與票券鎖定 (ACID Transaction)
+START TRANSACTION;
+
+-- 1. 寫入訂位主檔 (Booking) - 外鍵綁定 member_id (${appState.currentMember.memberId})
+INSERT INTO Booking (booking_id, member_id, booking_time, total_amount, booking_status)
+VALUES (${bookingId}, ${appState.currentMember.memberId}, NOW(), ${totalPrice}, 'PAID');
+
+-- 2. 逐筆寫入車票明細檔 (Ticket) - 包含乘車起訖站關聯與座位
+${appState.selectedSeats.map((s, idx) => `INSERT INTO Ticket (booking_id, schedule_id, passenger_name, seat_number, ticket_type, ticket_price, ticket_status, boarding_stop_id, alighting_stop_id)
+VALUES (${bookingId}, ${train.scheduleId}, '旅客${idx + 1}', '${s}', '全票', ${singlePrice}, 'CONFIRMED', ${appState.startStation}, ${appState.endStation});`).join('\n')}
+
+-- 3. 寫入金流付款紀錄 (Payment)
+INSERT INTO Payment (payment_id, booking_id, payment_time, payment_method, payment_amount, payment_status)
+VALUES (${bookingId + 500}, ${bookingId}, NOW(), 'CreditCard', ${totalPrice}, 'SUCCESS');
+
+COMMIT;
+-- 交易完成：已即時連動至 GROUP BY 營運統計中！`);
+
+      document.getElementById("db-booking-table").innerHTML = `
+        <div class="space-y-1">
+          <div><b class="text-white">訂單編號:</b> ${bookingId}</div>
+          <div><b class="text-white">會員編號:</b> ${appState.currentMember.memberId} (${appState.currentMember.name})</div>
+          <div><b class="text-white">總額:</b> NT$ ${totalPrice}</div>
+          <div><b class="text-white">狀態:</b> PAID (交易成功)</div>
+        </div>
+      `;
+
+      document.getElementById("db-ticket-table").innerHTML = `
+        <div class="space-y-1">
+          ${appState.selectedSeats.map(s => `<div>• 6車-${s} [${startObj.name}→${endObj.name}] NT$${singlePrice}</div>`).join('')}
+        </div>
+      `;
+
+      // 同步動態新增一筆至會員的歷史訂單列表中
+      const memberList = document.getElementById("member-bookings-list");
+      if (memberList) {
+        const newRecord = document.createElement("div");
+        newRecord.className = "bg-orange-50/60 p-3.5 rounded-xl border border-orange-200 shadow-xs flex items-center justify-between";
+        newRecord.innerHTML = `
+          <div>
+            <div class="flex items-center gap-2 mb-1">
+              <span class="font-mono font-bold text-slate-900 text-sm">訂單 #${bookingId}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-700 font-bold">PAID</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] bg-orange-100 text-thsr-darkOrange font-semibold">剛完成</span>
+            </div>
+            <div class="text-[11px] text-slate-600">
+              ${train.trainNo} 次 • ${startObj.name} → ${endObj.name} • ${appState.selectedSeats.length}位 (${appState.selectedSeats.map(s => `6車${s}`).join(', ')})
+            </div>
+            <div class="text-[10px] text-slate-400 mt-0.5 font-mono">
+              訂單時間：剛剛 (即時交易成功)
+            </div>
+          </div>
+          <div class="text-right">
+            <span class="font-bold text-slate-900 text-sm">NT$ ${totalPrice.toLocaleString()}</span>
+            <span class="block text-[10px] text-slate-400 font-mono">代碼: ${code}</span>
+          </div>
+        `;
+        memberList.prepend(newRecord);
+        document.getElementById("m-booking-count").textContent = "共 2 筆";
+      }
+
+      goToStep(3);
+    }
+
+    // 自然語言示範帶入
+    function applySamplePrompt(text) {
+      document.getElementById("ai-input-text").value = text;
+    }
+
+    // 自然語言快捷解析邏輯
+    function parseNaturalLanguageBooking() {
+      const inputEl = document.getElementById("ai-input-text");
+      const query = inputEl.value.trim();
+      const statusMsg = document.getElementById("ai-status-msg");
+
+      if (!query) {
+        showTemporaryNotice("請先輸入訂票需求或點選上方範例句子！");
+        return;
+      }
+
+      statusMsg.classList.remove("hidden");
+      statusMsg.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1 text-thsr-orange"></i> 系統解析中...';
+
+      setTimeout(() => {
+        let start = null;
+        let end = null;
+
+        STATIONS.forEach(s => {
+          if (query.includes(s.name)) {
+            if (!start) start = s.id;
+            else if (!end) end = s.id;
+          }
+        });
+
+        if (start) document.getElementById("start-station").value = start;
+        if (end) document.getElementById("end-station").value = end;
+
+        if (query.includes("商務")) {
+          document.querySelector('input[name="car-type"][value="business"]').checked = true;
+        } else {
+          document.querySelector('input[name="car-type"][value="standard"]').checked = true;
+        }
+
+        if (query.includes("兩") || query.includes("2")) {
+          document.getElementById("passenger-count").value = 2;
+        } else if (query.includes("三") || query.includes("3")) {
+          document.getElementById("passenger-count").value = 3;
+        } else {
+          document.getElementById("passenger-count").value = 1;
+        }
+
+        if (query.includes("七點") || query.includes("19") || query.includes("晚上")) {
+          document.getElementById("travel-time").value = "18:00";
+        } else if (query.includes("下午") || query.includes("兩點") || query.includes("14")) {
+          document.getElementById("travel-time").value = "14:00";
+        }
+
+        statusMsg.innerHTML = '<span class="text-emerald-600 font-bold"><i class="fa-solid fa-circle-check mr-1"></i> 解析完成！已自動填入左側表單。</span>';
+      }, 400);
+    }
+
+    // 客服小幫手
+    function openAiChatModal() {
+      document.getElementById("ai-chat-modal").classList.remove("hidden");
+    }
+
+    function closeAiChatModal() {
+      document.getElementById("ai-chat-modal").classList.add("hidden");
+    }
+
+    function sendChatMessage() {
+      const input = document.getElementById("chat-input");
+      const msg = input.value.trim();
+      if (!msg) return;
+
+      const container = document.getElementById("chat-messages");
+
+      const userDiv = document.createElement("div");
+      userDiv.className = "flex items-start gap-2 justify-end";
+      userDiv.innerHTML = `
+        <div class="bg-thsr-orange text-white p-3 rounded-2xl rounded-tr-none shadow-xs max-w-[85%] text-xs leading-relaxed">
+          ${escapeHtml(msg)}
+        </div>
+      `;
+      container.appendChild(userDiv);
+      input.value = "";
+      container.scrollTop = container.scrollHeight;
+
+      setTimeout(() => {
+        let reply = "收到您的諮詢！如需立即訂票，可使用首頁的語意填單小助手或直接選取班次。";
+        if (msg.includes("退票") || msg.includes("退錢") || msg.includes("換票")) {
+          reply = "高鐵退票規定：發車前 30 分鐘皆可辦理退票手續。每張車票酌收手續費 NT$ 20 元，餘款依原交易管道退回。";
+        } else if (msg.includes("早鳥") || msg.includes("折扣") || msg.includes("優惠")) {
+          reply = "高鐵早鳥優惠於乘車日前 5 至 28 天開賣，提供 65 折、8 折及 9 折限量優惠，系統已為您標註於車次列表！";
+        } else if (msg.includes("行李") || msg.includes("重量") || msg.includes("尺寸")) {
+          reply = "每位旅客可攜帶物品長寬高總和以不超過 220 公分為限，單件重量不超過 40 公斤，車廂前後均設有大件行李放置區。";
+        }
+
+        const botDiv = document.createElement("div");
+        botDiv.className = "flex items-start gap-2";
+        botDiv.innerHTML = `
+          <div class="w-7 h-7 rounded-full bg-orange-100 text-thsr-orange flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-train text-xs"></i>
+          </div>
+          <div class="bg-white p-3 rounded-2xl rounded-tl-none border border-slate-200 shadow-xs max-w-[85%] text-slate-700 leading-relaxed">
+            ${reply}
+          </div>
+        `;
+        container.appendChild(botDiv);
+        container.scrollTop = container.scrollHeight;
+
+        updateSqlView(`-- [知識庫檢索與紀錄寫入]
+SELECT answer FROM FAQ_Knowledge 
+WHERE question LIKE '%${msg.substring(0, 4)}%' LIMIT 1;
+
+INSERT INTO CustomerServiceLog (member_id, user_query, bot_response, created_at)
+VALUES (${appState.currentMember.memberId}, '${msg}', '${reply.substring(0, 30)}...', NOW());`);
+      }, 500);
+    }
+
+    // 資料庫交易浮窗切換
+    function toggleDbModal() {
+      const modal = document.getElementById("db-modal");
+      modal.classList.toggle("hidden");
+    }
+
+    function updateSqlView(sqlText) {
+      const sqlView = document.getElementById("current-sql-view");
+      if (sqlView) {
+        sqlView.textContent = sqlText;
+      }
+    }
+
+    function showTemporaryNotice(text) {
+      const notice = document.createElement("div");
+      notice.className = "fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900/90 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xl border border-slate-700 transition-all";
+      notice.innerHTML = `<i class="fa-solid fa-circle-exclamation text-amber-400 mr-2"></i>${escapeHtml(text)}`;
+      document.body.appendChild(notice);
+      setTimeout(() => {
+        notice.classList.add("opacity-0", "translate-y-2");
+        setTimeout(() => notice.remove(), 300);
+      }, 2500);
+    }
+
+    function escapeHtml(string) {
+      const div = document.createElement("div");
+      div.innerText = string;
+      return div.innerHTML;
+    }
+  </script>
+</body>
+</html>
