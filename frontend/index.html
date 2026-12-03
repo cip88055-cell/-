@@ -64,18 +64,18 @@
         </div>
       </div>
 
-      <!-- 右側功能快捷鈕（包含會員專區、營運統計報表、SQL 日誌、票務諮詢） -->
+      <!-- 右側功能快捷鈕 -->
       <div class="flex items-center space-x-2">
-        <!-- 營運統計報表按鈕 (對應投影片 2.3 GROUP BY + HAVING + 聚合函式) -->
+        <!-- 營運統計報表按鈕 -->
         <button type="button" onclick="toggleAnalyticsModal()" class="flex items-center space-x-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg transition border border-emerald-300">
           <i class="fa-solid fa-chart-column text-emerald-600"></i>
           <span class="hidden sm:inline">營運統計報表</span>
         </button>
 
-        <!-- 會員專區按鈕 (對應 Member 實體) -->
-        <button type="button" onclick="toggleMemberModal()" class="flex items-center space-x-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium bg-orange-50 hover:bg-orange-100 text-thsr-darkOrange rounded-lg transition border border-orange-200">
-          <i class="fa-solid fa-user-circle text-thsr-orange"></i>
-          <span id="nav-member-name">會員：王大明</span>
+        <!-- 會員專區 / 登入註冊動態按鈕 -->
+        <button type="button" id="nav-auth-btn" onclick="handleNavMemberClick()" class="flex items-center space-x-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium bg-orange-50 hover:bg-orange-100 text-thsr-darkOrange rounded-lg transition border border-orange-200">
+          <i class="fa-solid fa-right-to-bracket text-thsr-orange" id="nav-auth-icon"></i>
+          <span id="nav-member-name">登入 / 註冊</span>
         </button>
 
         <!-- SQL 交易日誌按鈕 -->
@@ -150,9 +150,7 @@
               <div class="sm:col-span-5 space-y-1">
                 <label class="text-xs font-semibold text-slate-600">出發站</label>
                 <div class="relative">
-                  <select id="start-station" class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:ring-2 focus:ring-orange-400 focus:outline-none transition">
-                    <!-- 車站由 JS 動態生成 -->
-                  </select>
+                  <select id="start-station" class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:ring-2 focus:ring-orange-400 focus:outline-none transition"></select>
                   <i class="fa-solid fa-location-dot absolute left-3.5 top-3.5 text-slate-400 text-xs"></i>
                 </div>
               </div>
@@ -167,9 +165,7 @@
               <div class="sm:col-span-5 space-y-1">
                 <label class="text-xs font-semibold text-slate-600">抵達站</label>
                 <div class="relative">
-                  <select id="end-station" class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:ring-2 focus:ring-orange-400 focus:outline-none transition">
-                    <!-- 車站由 JS 動態生成 -->
-                  </select>
+                  <select id="end-station" class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:ring-2 focus:ring-orange-400 focus:outline-none transition"></select>
                   <i class="fa-solid fa-flag-checkered absolute left-3.5 top-3.5 text-slate-400 text-xs"></i>
                 </div>
               </div>
@@ -273,7 +269,7 @@
             </div>
           </div>
 
-          <!-- 聚合統計提示卡 (投影片 2.3 亮點展示) -->
+          <!-- 聚合統計提示卡 -->
           <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 shadow-sm text-xs text-slate-700 flex items-center justify-between">
             <div class="flex items-center space-x-3">
               <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-sm shrink-0">
@@ -332,12 +328,10 @@
             <span class="text-xs text-slate-400">請選取欲搭乘班次</span>
           </div>
 
-          <div id="train-list-container" class="space-y-3">
-            <!-- 由 JS 動態產生車次卡片 -->
-          </div>
+          <div id="train-list-container" class="space-y-3"></div>
         </div>
 
-        <!-- 右側：車廂可視化選位地圖 (2 + 3) -->
+        <!-- 右側：車廂可視化選位地圖 -->
         <div class="lg:col-span-6 bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex flex-col justify-between">
           <div>
             <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
@@ -348,7 +342,6 @@
                 <span class="text-xs text-slate-400" id="current-carriage-label">第 6 車廂 (標準座)</span>
               </div>
 
-              <!-- 快速配位按鈕 -->
               <button type="button" onclick="autoSelectSeats()" class="px-2.5 py-1 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg border border-slate-200 transition">
                 <i class="fa-solid fa-magic mr-1"></i>系統自動劃位
               </button>
@@ -370,14 +363,12 @@
               </div>
             </div>
 
-            <!-- 車廂走道與座位配置 (2 + 3 配置) -->
+            <!-- 車廂走道與座位配置 -->
             <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 max-w-sm mx-auto">
-              <!-- 行駛方向指示 -->
               <div class="text-center text-[10px] text-slate-400 font-bold mb-3 tracking-widest uppercase">
                 ▲ 列車行駛方向 (前) ▲
               </div>
 
-              <!-- 座位欄位英文字母標示 -->
               <div class="grid grid-cols-6 gap-2 text-center text-xs font-bold text-slate-400 mb-2">
                 <div>A (窗)</div>
                 <div>B</div>
@@ -387,10 +378,7 @@
                 <div>E (窗)</div>
               </div>
 
-              <!-- 座位網格 -->
-              <div id="seat-grid-container" class="space-y-2">
-                <!-- 由 JS 渲染具體排數與按鈕 -->
-              </div>
+              <div id="seat-grid-container" class="space-y-2"></div>
 
               <div class="text-center text-[10px] text-slate-400 font-bold mt-4 tracking-widest uppercase">
                 ▼ 車廂洗手間 / 行李區 (後) ▼
@@ -417,7 +405,6 @@
     <!-- 步驟 3: 訂單完成與取票碼 -->
     <section id="step-section-3" class="hidden">
       <div class="max-w-xl mx-auto bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
-        <!-- 頂部成功提示 -->
         <div class="bg-emerald-500 text-white p-6 text-center">
           <div class="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-2 text-xl">
             <i class="fa-solid fa-check"></i>
@@ -426,7 +413,6 @@
           <p class="text-xs text-emerald-100 mt-1">系統已完成資料庫交易並保留您的指定區間座位</p>
         </div>
 
-        <!-- 車票詳細卡片 -->
         <div class="p-6 space-y-5">
           <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 flex items-center justify-between">
             <div>
@@ -435,11 +421,10 @@
             </div>
             <div class="text-right">
               <span class="text-[11px] text-slate-400 block font-medium">會員帳號 / 付款狀態</span>
-              <span class="inline-block px-2 py-0.5 text-xs bg-emerald-100 text-emerald-700 font-bold rounded-md">王大明 (1001) / 已付款</span>
+              <span id="ticket-member-status" class="inline-block px-2 py-0.5 text-xs bg-emerald-100 text-emerald-700 font-bold rounded-md">王大明 (1001) / 已付款</span>
             </div>
           </div>
 
-          <!-- 行程與車次資訊 -->
           <div class="grid grid-cols-2 gap-4 py-2 border-b border-slate-100 text-sm">
             <div>
               <span class="text-xs text-slate-400 block">車次</span>
@@ -467,7 +452,6 @@
             </div>
           </div>
 
-          <!-- 乘車進站 QR Code 條碼模擬 -->
           <div class="flex flex-col items-center justify-center p-4 bg-slate-50 rounded-2xl border border-slate-200">
             <div class="w-36 h-36 bg-white p-2.5 rounded-xl border border-slate-300 shadow-xs flex items-center justify-center relative">
               <div class="grid grid-cols-5 gap-1.5 w-full h-full p-1">
@@ -486,7 +470,6 @@
             <span class="text-[11px] text-slate-500 mt-2 font-mono">感應碼：THSR-GATE-PASS-2026</span>
           </div>
 
-          <!-- 操作按鈕 -->
           <div class="flex space-x-3 pt-2">
             <button type="button" onclick="goToStep(1)" class="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs sm:text-sm transition">
               返回首頁重新查詢
@@ -501,10 +484,93 @@
 
   </main>
 
-  <!-- 彈窗 0: 營運數據聚合與分組統計儀表板 (完全對應 2.3 SQL SCRIPT 投影片第 9 頁) -->
+  <!-- ==============================================
+       彈窗 4 (新增): 會員登入與註冊視窗 (Auth Modal)
+       ============================================== -->
+  <div id="auth-modal" class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden flex flex-col">
+      <!-- 頂部標題 -->
+      <div class="bg-slate-900 text-white p-5 flex items-center justify-between">
+        <div class="flex items-center space-x-3">
+          <div class="w-10 h-10 rounded-xl bg-thsr-orange flex items-center justify-center text-white text-lg">
+            <i class="fa-solid fa-user-shield"></i>
+          </div>
+          <div>
+            <h3 class="font-bold text-base text-white">高鐵會員登入與註冊</h3>
+            <span class="text-xs text-slate-400">驗證後可同步寫入 <code>Member</code> 與 <code>Booking</code></span>
+          </div>
+        </div>
+        <button type="button" onclick="closeAuthModal()" class="text-slate-400 hover:text-white transition">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <!-- 登入 / 註冊切換頁籤 -->
+      <div class="flex border-b border-slate-200 bg-slate-50 text-xs font-bold">
+        <button type="button" id="tab-login-btn" onclick="switchAuthTab('login')" class="flex-1 py-3 text-thsr-orange border-b-2 border-thsr-orange bg-white transition">
+          會員登入
+        </button>
+        <button type="button" id="tab-register-btn" onclick="switchAuthTab('register')" class="flex-1 py-3 text-slate-500 hover:text-slate-700 transition">
+          註冊新帳號
+        </button>
+      </div>
+
+      <!-- 登入表單 -->
+      <form id="login-form" onsubmit="handleLoginSubmit(event)" class="p-6 space-y-4 text-xs">
+        <div class="space-y-1">
+          <label class="font-semibold text-slate-600">電子信箱 (Email)</label>
+          <input type="email" id="login-email" required placeholder="請輸入註冊信箱" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-orange-400 focus:outline-none">
+        </div>
+        <div class="space-y-1">
+          <label class="font-semibold text-slate-600">密碼 (Password)</label>
+          <input type="password" id="login-password" required placeholder="請輸入密碼" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-orange-400 focus:outline-none">
+        </div>
+
+        <!-- 測試帳號一鍵帶入提示 (方便 Demo) -->
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-center justify-between">
+          <div class="text-[11px] text-amber-800">
+            <span class="font-bold block">Demo 測試帳號：</span>
+            daming.wang@example.com
+          </div>
+          <button type="button" onclick="fillDemoAccount()" class="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg font-bold text-[11px] transition shrink-0">
+            一鍵填入
+          </button>
+        </div>
+
+        <button type="submit" class="w-full py-3 bg-thsr-orange hover:bg-thsr-darkOrange text-white font-bold rounded-xl text-sm shadow-md shadow-orange-200 transition">
+          立即登入
+        </button>
+      </form>
+
+      <!-- 註冊表單 -->
+      <form id="register-form" onsubmit="handleRegisterSubmit(event)" class="p-6 space-y-3.5 text-xs hidden">
+        <div class="space-y-1">
+          <label class="font-semibold text-slate-600">真實姓名 (Name)</label>
+          <input type="text" id="reg-name" required placeholder="例如：陳小美" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-orange-400 focus:outline-none">
+        </div>
+        <div class="space-y-1">
+          <label class="font-semibold text-slate-600">手機號碼 (Phone)</label>
+          <input type="tel" id="reg-phone" required placeholder="例如：0988-123-456" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-orange-400 focus:outline-none">
+        </div>
+        <div class="space-y-1">
+          <label class="font-semibold text-slate-600">電子信箱 (Email)</label>
+          <input type="email" id="reg-email" required placeholder="example@mail.com" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-orange-400 focus:outline-none">
+        </div>
+        <div class="space-y-1">
+          <label class="font-semibold text-slate-600">設定密碼 (Password)</label>
+          <input type="password" id="reg-password" required placeholder="請設定登入密碼" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-orange-400 focus:outline-none">
+        </div>
+
+        <button type="submit" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm shadow-md shadow-emerald-200 transition mt-2">
+          完成註冊並自動登入
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 彈窗 0: 營運數據聚合與分組統計儀表板 -->
   <div id="analytics-modal" class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden">
     <div class="bg-white rounded-3xl shadow-2xl max-w-2xl w-full overflow-hidden flex flex-col max-h-[85vh]">
-      <!-- 頂部標題 -->
       <div class="bg-slate-900 text-white p-5 flex items-center justify-between border-b border-slate-800">
         <div class="flex items-center space-x-3">
           <div class="w-10 h-10 rounded-full bg-emerald-500/20 border border-emerald-500 text-emerald-400 flex items-center justify-center text-lg">
@@ -520,9 +586,7 @@
         </button>
       </div>
 
-      <!-- 統計內容區 -->
       <div class="p-6 overflow-y-auto space-y-5 text-xs custom-scrollbar">
-        <!-- 3 個聚合指標卡片 (Aggregate Cards) -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4">
             <div class="text-[11px] text-slate-400 font-semibold mb-1 flex items-center gap-1.5">
@@ -549,7 +613,6 @@
           </div>
         </div>
 
-        <!-- SQL 語法展示框 -->
         <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800 text-emerald-400 font-mono text-[11px] leading-relaxed">
           <div class="text-slate-400 font-bold mb-1">// 投影片 2.3 執行的聚合 SQL 查詢：</div>
           SELECT<br>
@@ -563,7 +626,6 @@
           <span class="text-purple-400 font-bold">HAVING COUNT(tk.ticket_id) &gt;= <span id="having-val-preview">2</span>;</span>
         </div>
 
-        <!-- HAVING 篩選器與分組結果表格 -->
         <div>
           <div class="flex items-center justify-between mb-2">
             <h4 class="font-bold text-slate-800 text-xs flex items-center gap-1.5">
@@ -591,9 +653,7 @@
                   <th class="p-2.5 text-right">AVG (平均客單價)</th>
                 </tr>
               </thead>
-              <tbody id="analytics-table-body" class="divide-y divide-slate-100 bg-white">
-                <!-- 由 JS 動態注入統計資料 -->
-              </tbody>
+              <tbody id="analytics-table-body" class="divide-y divide-slate-100 bg-white"></tbody>
             </table>
           </div>
           <p class="text-[11px] text-slate-400 mt-2">
@@ -602,7 +662,6 @@
         </div>
       </div>
 
-      <!-- 底部關閉按鈕 -->
       <div class="p-3 bg-slate-50 border-t border-slate-200 text-right">
         <button type="button" onclick="toggleAnalyticsModal()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl font-bold text-xs transition">
           關閉
@@ -611,10 +670,9 @@
     </div>
   </div>
 
-  <!-- 彈窗 1: 會員專區 (對應 2.1 E-R Model: Member, Booking, Ticket) -->
+  <!-- 彈窗 1: 會員專區 -->
   <div id="member-modal" class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden">
     <div class="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col max-h-[85vh]">
-      <!-- 頂部標題 -->
       <div class="bg-slate-900 text-white p-5 flex items-center justify-between border-b border-slate-800">
         <div class="flex items-center space-x-3">
           <div class="w-10 h-10 rounded-full bg-thsr-orange/20 border border-thsr-orange text-thsr-orange flex items-center justify-center text-lg">
@@ -630,59 +688,39 @@
         </button>
       </div>
 
-      <!-- 會員資料與歷史訂位列表 -->
       <div class="p-6 overflow-y-auto space-y-5 text-xs custom-scrollbar">
-        <!-- 會員基本卡片 -->
         <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200">
           <div class="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
             <span class="font-bold text-slate-800 text-sm">會員個人檔案 (Member Profile)</span>
-            <span class="px-2 py-0.5 bg-emerald-100 text-emerald-700 font-semibold rounded text-[11px]">有效會員</span>
+            <span class="px-2 py-0.5 bg-emerald-100 text-emerald-700 font-semibold rounded text-[11px]">已登入</span>
           </div>
           <div class="grid grid-cols-2 gap-3 text-slate-600">
-            <div><span class="text-slate-400 block text-[11px]">會員編號 (member_id)</span><b class="text-slate-800 font-mono" id="m-id">1001</b></div>
-            <div><span class="text-slate-400 block text-[11px]">姓名 (name)</span><b class="text-slate-800" id="m-name">王大明</b></div>
-            <div><span class="text-slate-400 block text-[11px]">手機號碼 (phone)</span><b class="text-slate-800 font-mono" id="m-phone">0912-345-678</b></div>
-            <div><span class="text-slate-400 block text-[11px]">電子信箱 (email)</span><b class="text-slate-800" id="m-email">daming.wang@example.com</b></div>
-            <div class="col-span-2"><span class="text-slate-400 block text-[11px]">註冊日期 (register_date)</span><b class="text-slate-800 font-mono">2025-01-15 14:22:10</b></div>
+            <div><span class="text-slate-400 block text-[11px]">會員編號 (member_id)</span><b class="text-slate-800 font-mono" id="m-id">-</b></div>
+            <div><span class="text-slate-400 block text-[11px]">姓名 (name)</span><b class="text-slate-800" id="m-name">-</b></div>
+            <div><span class="text-slate-400 block text-[11px]">手機號碼 (phone)</span><b class="text-slate-800 font-mono" id="m-phone">-</b></div>
+            <div><span class="text-slate-400 block text-[11px]">電子信箱 (email)</span><b class="text-slate-800" id="m-email">-</b></div>
+            <div class="col-span-2"><span class="text-slate-400 block text-[11px]">註冊日期 (register_date)</span><b class="text-slate-800 font-mono" id="m-register-date">-</b></div>
           </div>
         </div>
 
-        <!-- 歷史訂單紀錄 (Booking Table 關聯) -->
         <div>
           <div class="flex items-center justify-between mb-2">
             <h4 class="font-bold text-slate-800 text-xs flex items-center gap-1.5">
               <i class="fa-solid fa-clock-rotate-left text-thsr-orange"></i>
               我的訂位紀錄 (關聯 Booking & Ticket 表)
             </h4>
-            <span class="text-[11px] text-slate-400" id="m-booking-count">共 1 筆</span>
+            <span class="text-[11px] text-slate-400" id="m-booking-count">共 0 筆</span>
           </div>
 
-          <div id="member-bookings-list" class="space-y-2.5">
-            <!-- 初始一筆模擬歷史訂位 -->
-            <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
-              <div>
-                <div class="flex items-center gap-2 mb-1">
-                  <span class="font-mono font-bold text-slate-900 text-sm">訂單 #882104</span>
-                  <span class="px-1.5 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-700 font-bold">PAID</span>
-                </div>
-                <div class="text-[11px] text-slate-500">
-                  0669 次 • 台北 → 左營 • 1位 (6車 1C)
-                </div>
-                <div class="text-[10px] text-slate-400 mt-0.5 font-mono">
-                  訂單時間：2026-10-20 18:30:15
-                </div>
-              </div>
-              <div class="text-right">
-                <span class="font-bold text-slate-900 text-sm">NT$ 1,490</span>
-                <span class="block text-[10px] text-slate-400 font-mono">代碼: T98213</span>
-              </div>
-            </div>
-          </div>
+          <div id="member-bookings-list" class="space-y-2.5"></div>
         </div>
       </div>
 
-      <!-- 底部關閉按鈕 -->
-      <div class="p-3 bg-slate-50 border-t border-slate-200 text-right">
+      <!-- 底部登出與關閉按鈕 -->
+      <div class="p-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+        <button type="button" onclick="handleLogout()" class="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-xl font-bold text-xs transition flex items-center gap-1.5">
+          <i class="fa-solid fa-right-from-bracket"></i> 登出帳號
+        </button>
         <button type="button" onclick="toggleMemberModal()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl font-bold text-xs transition">
           關閉
         </button>
@@ -690,10 +728,9 @@
     </div>
   </div>
 
-  <!-- 彈窗 2: 票務客服諮詢 (對應 FAQ_Knowledge & CustomerServiceLog) -->
+  <!-- 彈窗 2: 票務客服諮詢 -->
   <div id="ai-chat-modal" class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden">
     <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden flex flex-col h-[500px]">
-      <!-- 頂部 -->
       <div class="bg-gradient-to-r from-orange-500 to-amber-500 text-white p-4 flex items-center justify-between">
         <div class="flex items-center space-x-2">
           <div class="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">
@@ -709,14 +746,13 @@
         </button>
       </div>
 
-      <!-- 對話內容區 -->
       <div id="chat-messages" class="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50 text-xs custom-scrollbar">
         <div class="flex items-start gap-2">
           <div class="w-7 h-7 rounded-full bg-orange-100 text-thsr-orange flex items-center justify-center shrink-0">
             <i class="fa-solid fa-train text-xs"></i>
           </div>
           <div class="bg-white p-3 rounded-2xl rounded-tl-none border border-slate-200 shadow-xs max-w-[85%] text-slate-700 leading-relaxed">
-            您好，<b>王大明</b> 會員！我是高鐵票務諮詢服務。您可以詢問我：
+            您好，<b id="chat-welcome-name">旅客</b>！我是高鐵票務諮詢服務。您可以詢問我：
             <ul class="list-disc pl-4 mt-1 text-slate-500 space-y-0.5">
               <li>退票手續費與相關規定？</li>
               <li>行李攜帶尺寸與重量限制？</li>
@@ -726,7 +762,6 @@
         </div>
       </div>
 
-      <!-- 對話輸入 -->
       <div class="p-3 bg-white border-t border-slate-200 flex gap-2">
         <input type="text" id="chat-input" placeholder="輸入問題..." class="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-none focus:ring-1 focus:ring-orange-400" onkeydown="if(event.key==='Enter') sendChatMessage()">
         <button type="button" onclick="sendChatMessage()" class="px-3.5 py-2 bg-thsr-orange hover:bg-thsr-darkOrange text-white rounded-xl text-xs font-bold transition">
@@ -736,10 +771,9 @@
     </div>
   </div>
 
-  <!-- 彈窗 3: 後端資料庫交易監控面版 (Database Inspector Modal) -->
+  <!-- 彈窗 3: 後端資料庫交易監控面版 -->
   <div id="db-modal" class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden">
     <div class="bg-slate-900 text-slate-100 rounded-3xl shadow-2xl max-w-3xl w-full overflow-hidden flex flex-col max-h-[85vh]">
-      <!-- 頂部 -->
       <div class="bg-slate-800 px-6 py-4 flex items-center justify-between border-b border-slate-700">
         <div class="flex items-center space-x-2">
           <i class="fa-solid fa-database text-thsr-orange text-lg"></i>
@@ -753,7 +787,6 @@
         </button>
       </div>
 
-      <!-- SQL 顯示區 -->
       <div class="p-6 overflow-y-auto space-y-5 text-xs font-mono custom-scrollbar">
         <div>
           <div class="text-slate-400 font-bold mb-2 flex items-center gap-2">
@@ -764,7 +797,6 @@
 -- 等待操作觸發 SQL 交易 --</pre>
         </div>
 
-        <!-- 記憶體 Mock 資料表狀態 -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="bg-slate-950 p-3 rounded-xl border border-slate-800">
             <div class="text-thsr-orange font-bold text-[11px] mb-2">📋 Booking 資料表 (外鍵: member_id)</div>
@@ -780,8 +812,8 @@
           </div>
         </div>
 
-        <div class="text-[11px] text-slate-400 bg-slate-800/60 p-3 rounded-xl border border-slate-700">
-          💡 <b>會員關聯機制</b>：訂單寫入時自動帶入 <code class="text-amber-300">Booking.member_id = 1001</code>，確保符合 2.1 E-R Model 中 <b>Member places Booking (1:N)</b> 之關聯約束。
+        <div class="text-[11px] text-slate-400 bg-slate-800/60 p-3 rounded-xl border border-slate-700" id="db-member-hint">
+          💡 <b>會員關聯機制</b>：目前尚未登入會員，系統將於您登入並訂票時動態帶入 <code class="text-amber-300">Booking.member_id</code>。
         </div>
       </div>
     </div>
@@ -805,7 +837,7 @@
        核心 JavaScript 業務邏輯與資料庫模擬
        ============================================== -->
   <script>
-    // 1. 全線車站清單 (包含站序 stop_sequence)
+    // 1. 全線車站清單
     const STATIONS = [
       { id: 1, name: "南港", seq: 1 },
       { id: 2, name: "台北", seq: 2 },
@@ -821,16 +853,31 @@
       { id: 12, name: "左營", seq: 12 }
     ];
 
-    // 2. 模擬會員資料 (對應 2.1 E-R Model 中的 Member 實體)
-    const CURRENT_MEMBER = {
-      memberId: 1001,
-      name: "王大明",
-      phone: "0912-345-678",
-      email: "daming.wang@example.com",
-      registerDate: "2025-01-15 14:22:10"
-    };
+    // 2. 模擬資料庫 Member 資料表 (預設有一筆測試帳號，註冊會新增進這裡)
+    const MOCK_MEMBERS_DB = [
+      {
+        memberId: 1001,
+        name: "王大明",
+        phone: "0912-345-678",
+        email: "daming.wang@example.com",
+        password: "123456",
+        registerDate: "2025-01-15 14:22:10",
+        bookings: [
+          {
+            bookingId: 882104,
+            code: "T98213",
+            trainNo: "0669",
+            route: "台北 → 左營",
+            seatsText: "1位 (6車 1C)",
+            time: "2026-10-20 18:30:15",
+            amount: 1490,
+            isNew: false
+          }
+        ]
+      }
+    ];
 
-    // 3. 模擬車次資料庫 (對應 TrainSchedule 與 Train)
+    // 3. 模擬車次資料庫
     const MOCK_TRAINS = [
       {
         scheduleId: 101,
@@ -879,7 +926,7 @@
       }
     ];
 
-    // 4. 模擬歷史售票資料 (供 2.3 GROUP BY + HAVING 聚合統計演算)
+    // 4. 模擬歷史售票資料
     const MOCK_TICKETS_DATABASE = [
       { ticket_id: 501, schedule_id: 101, ticket_price: 1490 },
       { ticket_id: 502, schedule_id: 101, ticket_price: 1490 },
@@ -890,12 +937,13 @@
       { ticket_id: 507, schedule_id: 103, ticket_price: 1190 }
     ];
 
-    // 5. 全域狀態管理
+    // 5. 全域狀態管理 (初始為未登入 null)
     const appState = {
       step: 1,
-      currentMember: CURRENT_MEMBER,
-      startStation: 2, // 台北 (ID: 2)
-      endStation: 12,  // 左營 (ID: 12)
+      currentMember: null,
+      pendingBookingAfterLogin: false,
+      startStation: 2,
+      endStation: 12,
       travelDate: "2026-10-24",
       travelTime: "18:00",
       carType: "standard",
@@ -916,614 +964,144 @@
       }
       initStationOptions();
       renderAnalyticsTable();
+      updateAuthUI();
     });
 
-    // 初始化車站下拉選單
-    function initStationOptions() {
-      const startSelect = document.getElementById("start-station");
-      const endSelect = document.getElementById("end-station");
-
-      startSelect.innerHTML = "";
-      endSelect.innerHTML = "";
-
-      STATIONS.forEach(st => {
-        const opt1 = new Option(st.name, st.id);
-        const opt2 = new Option(st.name, st.id);
-        startSelect.add(opt1);
-        endSelect.add(opt2);
-      });
-
-      startSelect.value = appState.startStation;
-      endSelect.value = appState.endStation;
-    }
-
-    // 交換起訖站
-    function swapStations() {
-      const startSelect = document.getElementById("start-station");
-      const endSelect = document.getElementById("end-station");
-      const temp = startSelect.value;
-      startSelect.value = endSelect.value;
-      endSelect.value = temp;
-    }
-
-    // 增減乘客人數
-    function adjustPassengerCount(delta) {
-      const countInput = document.getElementById("passenger-count");
-      let val = parseInt(countInput.value) + delta;
-      if (val >= 1 && val <= 5) {
-        countInput.value = val;
-        appState.passengerCount = val;
+    // ==============================================
+    // 會員登入 / 註冊 / 登出邏輯
+    // ==============================================
+    function handleNavMemberClick() {
+      if (appState.currentMember) {
+        toggleMemberModal();
+      } else {
+        openAuthModal('login');
       }
     }
 
-    // 會員彈窗開啟/關閉
-    function toggleMemberModal() {
-      const modal = document.getElementById("member-modal");
-      modal.classList.toggle("hidden");
+    function openAuthModal(tab = 'login') {
+      switchAuthTab(tab);
+      document.getElementById("auth-modal").classList.remove("hidden");
     }
 
-    // 營運統計彈窗開啟/關閉
-    function toggleAnalyticsModal() {
-      const modal = document.getElementById("analytics-modal");
-      modal.classList.toggle("hidden");
-      if (!modal.classList.contains("hidden")) {
-        renderAnalyticsTable();
+    function closeAuthModal() {
+      document.getElementById("auth-modal").classList.add("hidden");
+      appState.pendingBookingAfterLogin = false;
+    }
+
+    function switchAuthTab(tab) {
+      const loginForm = document.getElementById("login-form");
+      const registerForm = document.getElementById("register-form");
+      const tabLoginBtn = document.getElementById("tab-login-btn");
+      const tabRegisterBtn = document.getElementById("tab-register-btn");
+
+      if (tab === 'login') {
+        loginForm.classList.remove("hidden");
+        registerForm.classList.add("hidden");
+        tabLoginBtn.className = "flex-1 py-3 text-thsr-orange border-b-2 border-thsr-orange bg-white transition";
+        tabRegisterBtn.className = "flex-1 py-3 text-slate-500 hover:text-slate-700 transition";
+      } else {
+        loginForm.classList.add("hidden");
+        registerForm.classList.remove("hidden");
+        tabRegisterBtn.className = "flex-1 py-3 text-emerald-600 border-b-2 border-emerald-600 bg-white transition";
+        tabLoginBtn.className = "flex-1 py-3 text-slate-500 hover:text-slate-700 transition";
       }
     }
 
-    // 實作 2.3 聚合函式 (COUNT, SUM, AVG) 與 GROUP BY + HAVING 演算法
-    function renderAnalyticsTable() {
-      const minCount = parseInt(document.getElementById("having-filter-select").value) || 2;
-      document.getElementById("having-val-preview").textContent = minCount;
-
-      // 1. 執行 GROUP BY ts.schedule_id 分組統計
-      const grouped = {};
-      MOCK_TICKETS_DATABASE.forEach(ticket => {
-        if (!grouped[ticket.schedule_id]) {
-          grouped[ticket.schedule_id] = {
-            scheduleId: ticket.schedule_id,
-            count: 0,
-            sum: 0,
-            prices: []
-          };
-        }
-        grouped[ticket.schedule_id].count += 1;
-        grouped[ticket.schedule_id].sum += ticket.ticket_price;
-        grouped[ticket.schedule_id].prices.push(ticket.ticket_price);
-      });
-
-      // 2. 全系統總計 (COUNT, SUM, AVG)
-      const totalTickets = MOCK_TICKETS_DATABASE.length;
-      const totalRevenue = MOCK_TICKETS_DATABASE.reduce((acc, cur) => acc + cur.ticket_price, 0);
-      const avgPrice = Math.round(totalRevenue / totalTickets);
-
-      document.getElementById("stat-total-tickets").textContent = `${totalTickets} 張`;
-      document.getElementById("stat-total-revenue").textContent = `NT$ ${totalRevenue.toLocaleString()}`;
-      document.getElementById("stat-avg-price").textContent = `NT$ ${avgPrice.toLocaleString()}`;
-
-      // 3. 執行 HAVING COUNT >= minCount 條件篩選
-      const tbody = document.getElementById("analytics-table-body");
-      tbody.innerHTML = "";
-
-      Object.values(grouped).forEach(g => {
-        const trainInfo = MOCK_TRAINS.find(t => t.scheduleId === g.scheduleId);
-        const avg = Math.round(g.sum / g.count);
-        const isQualified = g.count >= minCount;
-
-        if (isQualified) {
-          const tr = document.createElement("tr");
-          tr.className = "hover:bg-slate-50 transition";
-          tr.innerHTML = `
-            <td class="p-2.5 font-bold font-mono text-slate-800">
-              #${g.scheduleId} (${trainInfo ? trainInfo.trainNo + '次' : '車次'})
-            </td>
-            <td class="p-2.5">
-              <span class="px-2 py-0.5 rounded text-[10px] font-bold ${g.count >= 3 ? 'bg-rose-100 text-rose-700' : 'bg-orange-100 text-thsr-darkOrange'}">
-                ${trainInfo ? trainInfo.aiTag : '營運中'}
-              </span>
-            </td>
-            <td class="p-2.5 text-right font-mono font-bold text-slate-900">${g.count} 張</td>
-            <td class="p-2.5 text-right font-mono font-bold text-emerald-600">NT$ ${g.sum.toLocaleString()}</td>
-            <td class="p-2.5 text-right font-mono text-blue-600">NT$ ${avg.toLocaleString()}</td>
-          `;
-          tbody.appendChild(tr);
-        }
-      });
+    function fillDemoAccount() {
+      document.getElementById("login-email").value = "daming.wang@example.com";
+      document.getElementById("login-password").value = "123456";
     }
 
-    // 步驟切換邏輯
-    function goToStep(stepNumber) {
-      appState.step = stepNumber;
-
-      document.getElementById("step-section-1").classList.toggle("hidden", stepNumber !== 1);
-      document.getElementById("step-section-2").classList.toggle("hidden", stepNumber !== 2);
-      document.getElementById("step-section-3").classList.toggle("hidden", stepNumber !== 3);
-
-      const progressBar = document.getElementById("step-line-progress");
-      if (stepNumber === 1) progressBar.style.width = "0%";
-      if (stepNumber === 2) progressBar.style.width = "50%";
-      if (stepNumber === 3) progressBar.style.width = "100%";
-
-      for (let i = 1; i <= 3; i++) {
-        const badge = document.getElementById(`step-badge-${i}`);
-        const label = document.getElementById(`step-label-${i}`);
-        if (i <= stepNumber) {
-          badge.className = "w-8 h-8 rounded-full bg-thsr-orange text-white flex items-center justify-center font-bold text-xs shadow-md transition";
-          label.className = "text-xs font-bold mt-1 text-thsr-orange";
-        } else {
-          badge.className = "w-8 h-8 rounded-full bg-slate-200 text-slate-500 flex items-center justify-center font-bold text-xs transition";
-          label.className = "text-xs font-medium mt-1 text-slate-400";
-        }
-      }
-
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-
-    // 步驟 1: 送出查詢 (完全符合 2.2 Schema 命名)
-    function handleSearchSubmit(e) {
+    function handleLoginSubmit(e) {
       e.preventDefault();
-      const start = parseInt(document.getElementById("start-station").value);
-      const end = parseInt(document.getElementById("end-station").value);
+      const email = document.getElementById("login-email").value.trim();
+      const password = document.getElementById("login-password").value.trim();
 
-      if (start === end) {
-        showTemporaryNotice("出發站與抵達站不能相同，請重新選擇！");
+      const member = MOCK_MEMBERS_DB.find(m => m.email === email && m.password === password);
+      if (!member) {
+        showTemporaryNotice("帳號或密碼錯誤！可點選「一鍵填入」使用測試帳號登入。");
         return;
       }
 
-      appState.startStation = start;
-      appState.endStation = end;
-      appState.travelDate = document.getElementById("travel-date").value;
-      appState.travelTime = document.getElementById("travel-time").value;
-      appState.carType = document.querySelector('input[name="car-type"]:checked').value;
-      appState.passengerCount = parseInt(document.getElementById("passenger-count").value);
-      appState.selectedSeats = [];
+      appState.currentMember = member;
+      updateAuthUI();
 
-      const startObj = STATIONS.find(s => s.id === start);
-      const endObj = STATIONS.find(s => s.id === end);
-      const isSouth = startObj.seq < endObj.seq;
+      updateSqlView(`-- [會員驗證查詢] 驗證電子信箱與密碼雜湊
+SELECT member_id, name, phone, email, register_date
+FROM Member
+WHERE email = '${email}' AND password_hash = SHA2('******', 256);
+-- 登入成功：回傳 member_id = ${member.memberId} (${member.name})`);  const shouldContinueBooking = appState.pendingBookingAfterLogin; closeAuthModal(); showTemporaryNotice(`歡迎回來，${member.name} 會員！`);
 
-      document.getElementById("trip-stations").textContent = `${startObj.name} → ${endObj.name}`;
-      const tripBadge = document.getElementById("trip-badge");
-      tripBadge.textContent = isSouth ? "南下" : "北上";
-      tripBadge.className = isSouth ? "px-2 py-0.5 text-xs bg-orange-100 text-thsr-orange font-semibold rounded-md" : "px-2 py-0.5 text-xs bg-blue-100 text-blue-700 font-semibold rounded-md";
-
-      document.getElementById("trip-date-display").textContent = appState.travelDate;
-      document.getElementById("trip-passenger-display").textContent = `${appState.passengerCount} 位乘客 (${appState.carType === 'standard' ? '標準車廂' : '商務車廂'})`;
-
-      appState.selectedTrain = MOCK_TRAINS[0];
-
-      renderTrainList();
-      renderSeatMap();
-      updateSeatSummaryUI();
-
-      // 更新 SQL 監控日誌：符合 Schema 命名規範
-      updateSqlView(`-- [查詢可用車次] 透過 ScheduleStop 雙表自關聯比對站序 (stop_sequence)
-SELECT 
-    s.schedule_id,
-    t.train_number,
-    st1.departure_time,
-    st2.arrival_time
-FROM TrainSchedule s
-JOIN Train t ON s.train_id = t.train_id
-JOIN ScheduleStop st1 ON s.schedule_id = st1.schedule_id AND st1.station_id = ${start}
-JOIN ScheduleStop st2 ON s.schedule_id = st2.schedule_id AND st2.station_id = ${end}
-WHERE s.travel_date = '${appState.travelDate}'
-  AND st1.departure_time >= '${appState.travelTime}'
-  AND st1.stop_sequence ${isSouth ? '<' : '>'} st2.stop_sequence
-ORDER BY st1.departure_time ASC;`);
-
-      goToStep(2);
-    }
-
-    // 渲染車次卡片列表
-    function renderTrainList() {
-      const container = document.getElementById("train-list-container");
-      container.innerHTML = "";
-
-      MOCK_TRAINS.forEach((train) => {
-        const isSelected = appState.selectedTrain && appState.selectedTrain.trainNo === train.trainNo;
-        const price = appState.carType === "standard" ? train.standardPrice : train.businessPrice;
-
-        const card = document.createElement("div");
-        card.className = `p-4 rounded-2xl border cursor-pointer transition-all ${
-          isSelected 
-            ? "border-thsr-orange bg-orange-50/40 shadow-sm ring-1 ring-thsr-orange" 
-            : "border-slate-200 bg-white hover:border-slate-300 hover:shadow-xs"
-        }`;
-        card.onclick = () => {
-          appState.selectedTrain = train;
-          renderTrainList();
-          renderSeatMap();
-        };
-
-        card.innerHTML = `
-          <div class="flex items-center justify-between mb-2">
-            <div class="flex items-center space-x-2">
-              <span class="font-mono font-bold text-base text-slate-900">${train.trainNo} 次</span>
-              <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600">${train.type}</span>
-              ${train.discount ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700">${train.discount}</span>` : ''}
-            </div>
-            <div class="text-right">
-              <span class="text-xs text-slate-400">全票</span>
-              <span class="text-base font-bold text-slate-900 ml-1">NT$ ${price}</span>
-            </div>
-          </div>
-
-          <div class="flex items-center justify-between text-xs text-slate-600 mb-2">
-            <div class="flex items-center space-x-2">
-              <span class="font-bold text-slate-900 text-sm">${train.depart}</span>
-              <span class="text-slate-400">→</span>
-              <span class="font-bold text-slate-900 text-sm">${train.arrive}</span>
-              <span class="text-slate-400 text-[11px]">(${train.duration})</span>
-            </div>
-            <span class="text-xs font-semibold ${isSelected ? 'text-thsr-orange' : 'text-slate-400'}">
-              ${isSelected ? '<i class="fa-solid fa-circle-check mr-1"></i>已選取' : '點擊選取'}
-            </span>
-          </div>
-
-          <div class="text-[11px] text-amber-800 bg-amber-50/80 px-2.5 py-1.5 rounded-lg flex items-center justify-between">
-            <span><i class="fa-solid fa-chart-pie mr-1 text-amber-600"></i>${train.aiNote}</span>
-            <span class="font-semibold text-amber-700">${train.aiTag}</span>
-          </div>
-        `;
-        container.appendChild(card);
-      });
-    }
-
-    // 渲染車廂 2+3 座位圖
-    function renderSeatMap() {
-      const container = document.getElementById("seat-grid-container");
-      container.innerHTML = "";
-
-      const rows = [1, 2, 3, 4, 5];
-      const leftCols = ["A", "B", "C"];
-      const rightCols = ["D", "E"];
-
-      rows.forEach(r => {
-        const rowDiv = document.createElement("div");
-        rowDiv.className = "grid grid-cols-6 gap-2 items-center";
-
-        leftCols.forEach(col => {
-          const seatId = `${r}${col}`;
-          rowDiv.appendChild(createSeatButton(seatId));
-        });
-
-        const aisleDiv = document.createElement("div");
-        aisleDiv.className = "text-center text-[10px] text-slate-400 font-mono";
-        aisleDiv.textContent = r;
-        rowDiv.appendChild(aisleDiv);
-
-        rightCols.forEach(col => {
-          const seatId = `${r}${col}`;
-          rowDiv.appendChild(createSeatButton(seatId));
-        });
-
-        container.appendChild(rowDiv);
-      });
-    }
-
-    // 產生單一座位按鈕
-    function createSeatButton(seatId) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      const isOccupied = appState.occupiedSeats.includes(seatId);
-      const isSelected = appState.selectedSeats.includes(seatId);
-
-      btn.className = "h-8 rounded-lg text-xs font-bold seat-transition flex items-center justify-center ";
-
-      if (isOccupied) {
-        btn.className += "bg-slate-200 text-slate-400 cursor-not-allowed border border-slate-200";
-        btn.textContent = "✕";
-        btn.disabled = true;
-      } else if (isSelected) {
-        btn.className += "bg-thsr-orange text-white shadow-sm scale-95 border border-thsr-orange";
-        btn.textContent = seatId;
-        btn.onclick = () => toggleSeat(seatId);
-      } else {
-        btn.className += "bg-white hover:bg-orange-50 text-slate-700 border-2 border-slate-200 hover:border-thsr-orange";
-        btn.textContent = seatId;
-        btn.onclick = () => toggleSeat(seatId);
-      }
-
-      return btn;
-    }
-
-    // 劃位切換邏輯
-    function toggleSeat(seatId) {
-      const idx = appState.selectedSeats.indexOf(seatId);
-      if (idx > -1) {
-        appState.selectedSeats.splice(idx, 1);
-      } else {
-        if (appState.selectedSeats.length >= appState.passengerCount) {
-          appState.selectedSeats.shift();
-        }
-        appState.selectedSeats.push(seatId);
-      }
-      renderSeatMap();
-      updateSeatSummaryUI();
-    }
-
-    // 自動劃位
-    function autoSelectSeats() {
-      const availableSeats = [];
-      for (let r = 1; r <= 5; r++) {
-        for (let col of ["A", "B", "C", "D", "E"]) {
-          const s = `${r}${col}`;
-          if (!appState.occupiedSeats.includes(s)) {
-            availableSeats.push(s);
-          }
-        }
-      }
-
-      appState.selectedSeats = availableSeats.slice(0, appState.passengerCount);
-      renderSeatMap();
-      updateSeatSummaryUI();
-    }
-
-    // 更新劃位摘要 UI
-    function updateSeatSummaryUI() {
-      const summaryText = document.getElementById("selected-seats-badge");
-      const confirmBtn = document.getElementById("confirm-booking-btn");
-
-      if (appState.selectedSeats.length === 0) {
-        summaryText.textContent = `尚未選位 (需選 ${appState.passengerCount} 位)`;
-        confirmBtn.disabled = true;
-        confirmBtn.className = "w-full sm:w-auto px-6 py-2.5 bg-slate-200 text-slate-400 font-bold rounded-xl transition cursor-not-allowed";
-      } else if (appState.selectedSeats.length < appState.passengerCount) {
-        summaryText.textContent = `已選 ${appState.selectedSeats.join(", ")} (尚缺 ${appState.passengerCount - appState.selectedSeats.length} 位)`;
-        confirmBtn.disabled = true;
-        confirmBtn.className = "w-full sm:w-auto px-6 py-2.5 bg-slate-200 text-slate-400 font-bold rounded-xl transition cursor-not-allowed";
-      } else {
-        summaryText.textContent = `${appState.selectedSeats.join(", ")} (已完成劃位)`;
-        confirmBtn.disabled = false;
-        confirmBtn.className = "w-full sm:w-auto px-6 py-2.5 bg-thsr-orange hover:bg-thsr-darkOrange text-white font-bold rounded-xl shadow-lg shadow-orange-200 transition";
+      if (shouldContinueBooking) {
+        confirmBookingAndPay();
       }
     }
 
-    // 確認劃位並生成車票 (包含 Member 實體外鍵關聯與即時寫入聚合紀錄)
-    function confirmBookingAndPay() {
-      if (appState.selectedSeats.length !== appState.passengerCount) {
-        showTemporaryNotice(`請先選滿 ${appState.passengerCount} 個座位！`);
+    function handleRegisterSubmit(e) {
+      e.preventDefault();
+      const name = document.getElementById("reg-name").value.trim();
+      const phone = document.getElementById("reg-phone").value.trim();
+      const email = document.getElementById("reg-email").value.trim();
+      const password = document.getElementById("reg-password").value.trim();
+
+      if (MOCK_MEMBERS_DB.some(m => m.email === email)) {
+        showTemporaryNotice("此電子信箱已經註冊過了，請直接登入！");
+        switchAuthTab('login');
         return;
       }
 
-      const bookingId = Math.floor(100000 + Math.random() * 900000);
-      const code = "T" + Math.floor(10000 + Math.random() * 90000);
-      const train = appState.selectedTrain || MOCK_TRAINS[0];
-      const singlePrice = appState.carType === "standard" ? train.standardPrice : train.businessPrice;
-      const totalPrice = singlePrice * appState.selectedSeats.length;
+      const newId = 1001 + MOCK_MEMBERS_DB.length;
+      const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19);
+      const newMember = {
+        memberId: newId,
+        name,
+        phone,
+        email,
+        password,
+        registerDate: nowStr,
+        bookings: []
+      };
 
-      const startObj = STATIONS.find(s => s.id === appState.startStation) || STATIONS[1];
-      const endObj = STATIONS.find(s => s.id === appState.endStation) || STATIONS[11];
+      MOCK_MEMBERS_DB.push(newMember);
+      appState.currentMember = newMember;
+      updateAuthUI();
 
-      document.getElementById("ticket-booking-code").textContent = code;
-      document.getElementById("ticket-train-no").textContent = `${train.trainNo} 車次 (${train.type})`;
-      document.getElementById("ticket-date").textContent = appState.travelDate;
-      document.getElementById("ticket-depart").textContent = `${startObj.name} ${train.depart}`;
-      document.getElementById("ticket-arrive").textContent = `${endObj.name} ${train.arrive}`;
-      document.getElementById("ticket-seats").textContent = appState.selectedSeats.map(s => `6 車 ${s}`).join(", ");
-      document.getElementById("ticket-price").textContent = `NT$ ${totalPrice.toLocaleString()}`;
+      updateSqlView(`-- [新增會員資料] 寫入 Member 資料表
+INSERT INTO Member (member_id, name, phone, email, password_hash, register_date)
+VALUES (${newId}, '${name}', '${phone}', '${email}', SHA2('******', 256), NOW());
+-- 註冊成功並自動登入：member_id = ${newId}`);  const shouldContinueBooking = appState.pendingBookingAfterLogin; closeAuthModal(); showTemporaryNotice(`註冊成功！已為您建立會員編號 #${newId}`);
 
-      // 即時將新購車票同步加入聚合統計資料庫
-      appState.selectedSeats.forEach((_, idx) => {
-        MOCK_TICKETS_DATABASE.push({
-          ticket_id: Math.floor(600 + Math.random() * 300),
-          schedule_id: train.scheduleId,
-          ticket_price: singlePrice
-        });
-      });
-      renderAnalyticsTable(); // 重新計算 SUM, COUNT, AVG
-
-      // 嚴謹更新 SQL 日誌
-      updateSqlView(`-- [SQL 交易執行] 建立會員訂單與票券鎖定 (ACID Transaction)
-START TRANSACTION;
-
--- 1. 寫入訂位主檔 (Booking) - 外鍵綁定 member_id (${appState.currentMember.memberId})
-INSERT INTO Booking (booking_id, member_id, booking_time, total_amount, booking_status)
-VALUES (${bookingId}, ${appState.currentMember.memberId}, NOW(), ${totalPrice}, 'PAID');
-
--- 2. 逐筆寫入車票明細檔 (Ticket) - 包含乘車起訖站關聯與座位
-${appState.selectedSeats.map((s, idx) => `INSERT INTO Ticket (booking_id, schedule_id, passenger_name, seat_number, ticket_type, ticket_price, ticket_status, boarding_stop_id, alighting_stop_id)
-VALUES (${bookingId}, ${train.scheduleId}, '旅客${idx + 1}', '${s}', '全票', ${singlePrice}, 'CONFIRMED', ${appState.startStation}, ${appState.endStation});`).join('\n')}
-
--- 3. 寫入金流付款紀錄 (Payment)
-INSERT INTO Payment (payment_id, booking_id, payment_time, payment_method, payment_amount, payment_status)
-VALUES (${bookingId + 500}, ${bookingId}, NOW(), 'CreditCard', ${totalPrice}, 'SUCCESS');
-
-COMMIT;
--- 交易完成：已即時連動至 GROUP BY 營運統計中！`);
-
-      document.getElementById("db-booking-table").innerHTML = `
-        <div class="space-y-1">
-          <div><b class="text-white">訂單編號:</b> ${bookingId}</div>
-          <div><b class="text-white">會員編號:</b> ${appState.currentMember.memberId} (${appState.currentMember.name})</div>
-          <div><b class="text-white">總額:</b> NT$ ${totalPrice}</div>
-          <div><b class="text-white">狀態:</b> PAID (交易成功)</div>
-        </div>
-      `;
-
-      document.getElementById("db-ticket-table").innerHTML = `
-        <div class="space-y-1">
-          ${appState.selectedSeats.map(s => `<div>• 6車-${s} [${startObj.name}→${endObj.name}] NT$${singlePrice}</div>`).join('')}
-        </div>
-      `;
-
-      // 同步動態新增一筆至會員的歷史訂單列表中
-      const memberList = document.getElementById("member-bookings-list");
-      if (memberList) {
-        const newRecord = document.createElement("div");
-        newRecord.className = "bg-orange-50/60 p-3.5 rounded-xl border border-orange-200 shadow-xs flex items-center justify-between";
-        newRecord.innerHTML = `
-          <div>
-            <div class="flex items-center gap-2 mb-1">
-              <span class="font-mono font-bold text-slate-900 text-sm">訂單 #${bookingId}</span>
-              <span class="px-1.5 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-700 font-bold">PAID</span>
-              <span class="px-1.5 py-0.5 rounded text-[10px] bg-orange-100 text-thsr-darkOrange font-semibold">剛完成</span>
-            </div>
-            <div class="text-[11px] text-slate-600">
-              ${train.trainNo} 次 • ${startObj.name} → ${endObj.name} • ${appState.selectedSeats.length}位 (${appState.selectedSeats.map(s => `6車${s}`).join(', ')})
-            </div>
-            <div class="text-[10px] text-slate-400 mt-0.5 font-mono">
-              訂單時間：剛剛 (即時交易成功)
-            </div>
-          </div>
-          <div class="text-right">
-            <span class="font-bold text-slate-900 text-sm">NT$ ${totalPrice.toLocaleString()}</span>
-            <span class="block text-[10px] text-slate-400 font-mono">代碼: ${code}</span>
-          </div>
-        `;
-        memberList.prepend(newRecord);
-        document.getElementById("m-booking-count").textContent = "共 2 筆";
-      }
-
-      goToStep(3);
-    }
-
-    // 自然語言示範帶入
-    function applySamplePrompt(text) {
-      document.getElementById("ai-input-text").value = text;
-    }
-
-    // 自然語言快捷解析邏輯
-    function parseNaturalLanguageBooking() {
-      const inputEl = document.getElementById("ai-input-text");
-      const query = inputEl.value.trim();
-      const statusMsg = document.getElementById("ai-status-msg");
-
-      if (!query) {
-        showTemporaryNotice("請先輸入訂票需求或點選上方範例句子！");
-        return;
-      }
-
-      statusMsg.classList.remove("hidden");
-      statusMsg.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1 text-thsr-orange"></i> 系統解析中...';
-
-      setTimeout(() => {
-        let start = null;
-        let end = null;
-
-        STATIONS.forEach(s => {
-          if (query.includes(s.name)) {
-            if (!start) start = s.id;
-            else if (!end) end = s.id;
-          }
-        });
-
-        if (start) document.getElementById("start-station").value = start;
-        if (end) document.getElementById("end-station").value = end;
-
-        if (query.includes("商務")) {
-          document.querySelector('input[name="car-type"][value="business"]').checked = true;
-        } else {
-          document.querySelector('input[name="car-type"][value="standard"]').checked = true;
-        }
-
-        if (query.includes("兩") || query.includes("2")) {
-          document.getElementById("passenger-count").value = 2;
-        } else if (query.includes("三") || query.includes("3")) {
-          document.getElementById("passenger-count").value = 3;
-        } else {
-          document.getElementById("passenger-count").value = 1;
-        }
-
-        if (query.includes("七點") || query.includes("19") || query.includes("晚上")) {
-          document.getElementById("travel-time").value = "18:00";
-        } else if (query.includes("下午") || query.includes("兩點") || query.includes("14")) {
-          document.getElementById("travel-time").value = "14:00";
-        }
-
-        statusMsg.innerHTML = '<span class="text-emerald-600 font-bold"><i class="fa-solid fa-circle-check mr-1"></i> 解析完成！已自動填入左側表單。</span>';
-      }, 400);
-    }
-
-    // 客服小幫手
-    function openAiChatModal() {
-      document.getElementById("ai-chat-modal").classList.remove("hidden");
-    }
-
-    function closeAiChatModal() {
-      document.getElementById("ai-chat-modal").classList.add("hidden");
-    }
-
-    function sendChatMessage() {
-      const input = document.getElementById("chat-input");
-      const msg = input.value.trim();
-      if (!msg) return;
-
-      const container = document.getElementById("chat-messages");
-
-      const userDiv = document.createElement("div");
-      userDiv.className = "flex items-start gap-2 justify-end";
-      userDiv.innerHTML = `
-        <div class="bg-thsr-orange text-white p-3 rounded-2xl rounded-tr-none shadow-xs max-w-[85%] text-xs leading-relaxed">
-          ${escapeHtml(msg)}
-        </div>
-      `;
-      container.appendChild(userDiv);
-      input.value = "";
-      container.scrollTop = container.scrollHeight;
-
-      setTimeout(() => {
-        let reply = "收到您的諮詢！如需立即訂票，可使用首頁的語意填單小助手或直接選取班次。";
-        if (msg.includes("退票") || msg.includes("退錢") || msg.includes("換票")) {
-          reply = "高鐵退票規定：發車前 30 分鐘皆可辦理退票手續。每張車票酌收手續費 NT$ 20 元，餘款依原交易管道退回。";
-        } else if (msg.includes("早鳥") || msg.includes("折扣") || msg.includes("優惠")) {
-          reply = "高鐵早鳥優惠於乘車日前 5 至 28 天開賣，提供 65 折、8 折及 9 折限量優惠，系統已為您標註於車次列表！";
-        } else if (msg.includes("行李") || msg.includes("重量") || msg.includes("尺寸")) {
-          reply = "每位旅客可攜帶物品長寬高總和以不超過 220 公分為限，單件重量不超過 40 公斤，車廂前後均設有大件行李放置區。";
-        }
-
-        const botDiv = document.createElement("div");
-        botDiv.className = "flex items-start gap-2";
-        botDiv.innerHTML = `
-          <div class="w-7 h-7 rounded-full bg-orange-100 text-thsr-orange flex items-center justify-center shrink-0">
-            <i class="fa-solid fa-train text-xs"></i>
-          </div>
-          <div class="bg-white p-3 rounded-2xl rounded-tl-none border border-slate-200 shadow-xs max-w-[85%] text-slate-700 leading-relaxed">
-            ${reply}
-          </div>
-        `;
-        container.appendChild(botDiv);
-        container.scrollTop = container.scrollHeight;
-
-        updateSqlView(`-- [知識庫檢索與紀錄寫入]
-SELECT answer FROM FAQ_Knowledge 
-WHERE question LIKE '%${msg.substring(0, 4)}%' LIMIT 1;
-
-INSERT INTO CustomerServiceLog (member_id, user_query, bot_response, created_at)
-VALUES (${appState.currentMember.memberId}, '${msg}', '${reply.substring(0, 30)}...', NOW());`);
-      }, 500);
-    }
-
-    // 資料庫交易浮窗切換
-    function toggleDbModal() {
-      const modal = document.getElementById("db-modal");
-      modal.classList.toggle("hidden");
-    }
-
-    function updateSqlView(sqlText) {
-      const sqlView = document.getElementById("current-sql-view");
-      if (sqlView) {
-        sqlView.textContent = sqlText;
+      if (shouldContinueBooking) {
+        confirmBookingAndPay();
       }
     }
 
-    function showTemporaryNotice(text) {
-      const notice = document.createElement("div");
-      notice.className = "fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900/90 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xl border border-slate-700 transition-all";
-      notice.innerHTML = `<i class="fa-solid fa-circle-exclamation text-amber-400 mr-2"></i>${escapeHtml(text)}`;
-      document.body.appendChild(notice);
-      setTimeout(() => {
-        notice.classList.add("opacity-0", "translate-y-2");
-        setTimeout(() => notice.remove(), 300);
-      }, 2500);
+    function handleLogout() {
+      appState.currentMember = null;
+      document.getElementById("member-modal").classList.add("hidden");
+      updateAuthUI();
+      showTemporaryNotice("您已安全登出會員帳號");
     }
 
-    function escapeHtml(string) {
-      const div = document.createElement("div");
-      div.innerText = string;
-      return div.innerHTML;
-    }
-  </script>
-</body>
-</html>
+    function updateAuthUI() {
+      const navBtn = document.getElementById("nav-auth-btn");
+      const navIcon = document.getElementById("nav-auth-icon");
+      const navText = document.getElementById("nav-member-name");
+      const chatWelcome = document.getElementById("chat-welcome-name");
+      const dbHint = document.getElementById("db-member-hint");
+
+      if (appState.currentMember) {
+        const m = appState.currentMember;
+        navBtn.className = "flex items-center space-x-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium bg-orange-50 hover:bg-orange-100 text-thsr-darkOrange rounded-lg transition border border-orange-200";
+        navIcon.className = "fa-solid fa-user-circle text-thsr-orange";
+        navText.textContent = `會員：${m.name}`; chatWelcome.textContent = `${m.name} 會員`;
+
+        // 更新會員中心資料
+        document.getElementById("m-id").textContent = m.memberId;
+        document.getElementById("m-name").textContent = m.name;
+        document.getElementById("m-phone").textContent = m.phone;
+        document.getElementById("m-email").textContent = m.email;
+        document.getElementById("m-register-date").textContent = m.registerDate;
+        renderMemberBookings();
+
+        dbHint.innerHTML = `💡 <b>會員關聯機制</b>：訂單寫入時自動帶入
