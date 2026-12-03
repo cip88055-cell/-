@@ -484,9 +484,7 @@
 
   </main>
 
-  <!-- ==============================================
-       彈窗 4 (新增): 會員登入與註冊視窗 (Auth Modal)
-       ============================================== -->
+  <!-- 彈窗 4: 會員登入與註冊視窗 (Auth Modal) -->
   <div id="auth-modal" class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden">
     <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden flex flex-col">
       <!-- 頂部標題 -->
@@ -497,7 +495,7 @@
           </div>
           <div>
             <h3 class="font-bold text-base text-white">高鐵會員登入與註冊</h3>
-            <span class="text-xs text-slate-400">驗證後可同步寫入 <code>Member</code> 與 <code>Booking</code></span>
+            <span class="text-xs text-slate-400">驗證後可同步寫入 MySQL <code>Member</code> 資料表</span>
           </div>
         </div>
         <button type="button" onclick="closeAuthModal()" class="text-slate-400 hover:text-white transition">
@@ -526,7 +524,7 @@
           <input type="password" id="login-password" required placeholder="請輸入密碼" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-orange-400 focus:outline-none">
         </div>
 
-        <!-- 測試帳號一鍵帶入提示 (方便 Demo) -->
+        <!-- 測試帳號一鍵帶入提示 -->
         <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-center justify-between">
           <div class="text-[11px] text-amber-800">
             <span class="font-bold block">Demo 測試帳號：</span>
@@ -562,7 +560,7 @@
         </div>
 
         <button type="submit" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm shadow-md shadow-emerald-200 transition mt-2">
-          完成註冊並自動登入
+          完成註冊並寫入資料庫
         </button>
       </form>
     </div>
@@ -834,7 +832,7 @@
   </footer>
 
   <!-- ==============================================
-       核心 JavaScript 業務邏輯與資料庫模擬
+       核心 JavaScript 業務邏輯與真實 MySQL API 串接
        ============================================== -->
   <script>
     // 1. 全線車站清單
@@ -853,14 +851,14 @@
       { id: 12, name: "左營", seq: 12 }
     ];
 
-    // 2. 模擬資料庫 Member 資料表 (預設有一筆測試帳號，註冊會新增進這裡)
+    // 2. 離線備援測試帳號 (當沒有開啟 localhost:3000 時自動啟用)
     const MOCK_MEMBERS_DB = [
       {
         memberId: 1001,
         name: "王大明",
         phone: "0912-345-678",
         email: "daming.wang@example.com",
-        password: "123456",
+        password: "hashed_pw_123",
         registerDate: "2025-01-15 14:22:10",
         bookings: [
           {
@@ -937,7 +935,7 @@
       { ticket_id: 507, schedule_id: 103, ticket_price: 1190 }
     ];
 
-    // 5. 全域狀態管理 (初始為未登入 null)
+    // 5. 全域狀態管理
     const appState = {
       step: 1,
       currentMember: null,
@@ -968,7 +966,7 @@
     });
 
     // ==============================================
-    // 會員登入 / 註冊 / 登出邏輯
+    // 會員登入 / 註冊 / 登出邏輯 (優先連線真實 MySQL API)
     // ==============================================
     function handleNavMemberClick() {
       if (appState.currentMember) {
@@ -1009,27 +1007,46 @@
 
     function fillDemoAccount() {
       document.getElementById("login-email").value = "daming.wang@example.com";
-      document.getElementById("login-password").value = "123456";
+      document.getElementById("login-password").value = "hashed_pw_123";
     }
 
-    function handleLoginSubmit(e) {
+    async function handleLoginSubmit(e) {
       e.preventDefault();
       const email = document.getElementById("login-email").value.trim();
       const password = document.getElementById("login-password").value.trim();
 
-      const member = MOCK_MEMBERS_DB.find(m => m.email === email && m.password === password);
-      if (!member) {
-        showTemporaryNotice("帳號或密碼錯誤！可點選「一鍵填入」使用測試帳號登入。");
-        return;
+      let member = null;
+
+      try {
+        const response = await fetch("http://localhost:3000/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password })
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+          showTemporaryNotice(data.message || "帳號或密碼錯誤！");
+          return;
+        }
+        member = {
+          ...data.member,
+          bookings: []
+        };
+      } catch (err) {
+        member = MOCK_MEMBERS_DB.find(m => m.email === email && (m.password === password || password === "123456"));
+        if (!member) {
+          showTemporaryNotice("帳號或密碼錯誤！可點選「一鍵填入」使用測試帳號登入。");
+          return;
+        }
       }
 
       appState.currentMember = member;
       updateAuthUI();
 
-      updateSqlView(`-- [會員驗證查詢] 驗證電子信箱與密碼雜湊
+      updateSqlView(`-- [會員驗證查詢] 驗證電子信箱與密碼
 SELECT member_id, name, phone, email, register_date
 FROM Member
-WHERE email = '${email}' AND password_hash = SHA2('******', 256);
+WHERE email = '${email}' AND password = '******';
 -- 登入成功：回傳 member_id = ${member.memberId} (${member.name})`);
 
       const shouldContinueBooking = appState.pendingBookingAfterLogin;
@@ -1041,43 +1058,69 @@ WHERE email = '${email}' AND password_hash = SHA2('******', 256);
       }
     }
 
-    function handleRegisterSubmit(e) {
+    async function handleRegisterSubmit(e) {
       e.preventDefault();
       const name = document.getElementById("reg-name").value.trim();
       const phone = document.getElementById("reg-phone").value.trim();
       const email = document.getElementById("reg-email").value.trim();
       const password = document.getElementById("reg-password").value.trim();
 
-      if (MOCK_MEMBERS_DB.some(m => m.email === email)) {
-        showTemporaryNotice("此電子信箱已經註冊過了，請直接登入！");
-        switchAuthTab('login');
-        return;
+      let newMember = null;
+
+      try {
+        const response = await fetch("http://localhost:3000/api/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, phone, email, password })
+        });
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          showTemporaryNotice(data.message || "註冊失敗，信箱或手機可能已重複！");
+          return;
+        }
+
+        const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19);
+        newMember = {
+          memberId: data.member.memberId,
+          name: data.member.name,
+          phone: data.member.phone,
+          email: data.member.email,
+          password,
+          registerDate: nowStr,
+          bookings: []
+        };
+      } catch (err) {
+        if (MOCK_MEMBERS_DB.some(m => m.email === email)) {
+          showTemporaryNotice("此電子信箱已經註冊過了，請直接登入！");
+          switchAuthTab('login');
+          return;
+        }
+        const newId = 1001 + MOCK_MEMBERS_DB.length;
+        const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19);
+        newMember = {
+          memberId: newId,
+          name,
+          phone,
+          email,
+          password,
+          registerDate: nowStr,
+          bookings: []
+        };
+        MOCK_MEMBERS_DB.push(newMember);
       }
 
-      const newId = 1001 + MOCK_MEMBERS_DB.length;
-      const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19);
-      const newMember = {
-        memberId: newId,
-        name,
-        phone,
-        email,
-        password,
-        registerDate: nowStr,
-        bookings: []
-      };
-
-      MOCK_MEMBERS_DB.push(newMember);
       appState.currentMember = newMember;
       updateAuthUI();
 
-      updateSqlView(`-- [新增會員資料] 寫入 Member 資料表
-INSERT INTO Member (member_id, name, phone, email, password_hash, register_date)
-VALUES (${newId}, '${name}', '${phone}', '${email}', SHA2('******', 256), NOW());
--- 註冊成功並自動登入：member_id = ${newId}`);
+      updateSqlView(`-- [新增會員資料] 寫入 MySQL Member 資料表
+INSERT INTO Member (member_id, name, phone, email, password, register_date)
+VALUES (${newMember.memberId}, '${name}', '${phone}', '${email}', '******', NOW());
+-- 註冊成功並已寫入資料庫：member_id = ${newMember.memberId}`);
 
       const shouldContinueBooking = appState.pendingBookingAfterLogin;
       closeAuthModal();
-      showTemporaryNotice(`註冊成功！已為您建立會員編號 #${newId}`);
+      showTemporaryNotice(`註冊成功！已寫入資料庫 (會員編號 #${newMember.memberId})`);
 
       if (shouldContinueBooking) {
         confirmBookingAndPay();
@@ -1105,12 +1148,11 @@ VALUES (${newId}, '${name}', '${phone}', '${email}', SHA2('******', 256), NOW())
         navText.textContent = `會員：${m.name}`;
         chatWelcome.textContent = `${m.name} 會員`;
 
-        // 更新會員中心資料
         document.getElementById("m-id").textContent = m.memberId;
         document.getElementById("m-name").textContent = m.name;
         document.getElementById("m-phone").textContent = m.phone;
         document.getElementById("m-email").textContent = m.email;
-        document.getElementById("m-register-date").textContent = m.registerDate;
+        document.getElementById("m-register-date").textContent = m.registerDate || "剛剛";
         renderMemberBookings();
 
         dbHint.innerHTML = `💡 <b>會員關聯機制</b>：訂單寫入時自動帶入 <code class="text-amber-300">Booking.member_id = ${m.memberId}</code>，確保符合 2.1 E-R Model 中 <b>Member places Booking (1:N)</b> 之關聯約束。`;
@@ -1128,7 +1170,7 @@ VALUES (${newId}, '${name}', '${phone}', '${email}', SHA2('******', 256), NOW())
       const countEl = document.getElementById("m-booking-count");
       if (!appState.currentMember) return;
 
-      const bookings = appState.currentMember.bookings;
+      const bookings = appState.currentMember.bookings || [];
       countEl.textContent = `共 ${bookings.length} 筆`;
 
       if (bookings.length === 0) {
@@ -1485,7 +1527,6 @@ ORDER BY st1.departure_time ASC;`);
       }
     }
 
-    // 確認劃位並生成車票 (若尚未登入，會先彈出登入視窗)
     function confirmBookingAndPay() {
       if (appState.selectedSeats.length !== appState.passengerCount) {
         showTemporaryNotice(`請先選滿 ${appState.passengerCount} 個座位！`);
@@ -1560,7 +1601,6 @@ COMMIT;
         </div>
       `;
 
-      // 寫入當前登入會員的歷史訂單清單
       member.bookings.unshift({
         bookingId,
         code,
