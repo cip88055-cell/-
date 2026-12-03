@@ -851,7 +851,14 @@
       { id: 12, name: "左營", seq: 12 }
     ];
 
-    // 2. 離線備援測試帳號 (當沒有開啟 localhost:3000 時自動啟用)
+    // 後端 API 網址設定：若使用 localtunnel 穿透，請將下方網址換成終端機顯示的 https://xxxx.loca.lt
+    const API_BASE_URL = "http://localhost:3000";
+    const API_HEADERS = {
+      "Content-Type": "application/json",
+      "bypass-tunnel-reminder": "true"
+    };
+
+    // 2. 離線備援測試帳號 (當沒有開啟後端伺服器時自動啟用)
     const MOCK_MEMBERS_DB = [
       {
         memberId: 1001,
@@ -1018,9 +1025,9 @@
       let member = null;
 
       try {
-        const response = await fetch("http://localhost:3000/api/login", {
+        const response = await fetch(`${API_BASE_URL}/api/login`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: API_HEADERS,
           body: JSON.stringify({ email, password })
         });
         const data = await response.json();
@@ -1068,9 +1075,9 @@ WHERE email = '${email}' AND password = '******';
       let newMember = null;
 
       try {
-        const response = await fetch("http://localhost:3000/api/register", {
+        const response = await fetch(`${API_BASE_URL}/api/register`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: API_HEADERS,
           body: JSON.stringify({ name, phone, email, password })
         });
         const data = await response.json();
@@ -1519,11 +1526,11 @@ ORDER BY st1.departure_time ASC;`);
 
       let bookingId = Math.floor(100000 + Math.random() * 900000);
 
-      // 嘗試呼叫本機後端 ACID 交易 API，真實寫入 MySQL 的 Booking, Ticket, Payment
+      // 嘗試呼叫後端 ACID 交易 API，真實寫入 MySQL 的 Booking, Ticket, Payment
       try {
-        const response = await fetch("http://localhost:3000/api/bookings", {
+        const response = await fetch(`${API_BASE_URL}/api/bookings`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: API_HEADERS,
           body: JSON.stringify({
             memberId: member.memberId,
             scheduleId: train.scheduleId,
@@ -1545,7 +1552,7 @@ ORDER BY st1.departure_time ASC;`);
           return;
         }
       } catch (err) {
-        // 若未開啟本機伺服器則自動使用前端模擬展示
+        // 若未開啟後端伺服器則自動使用前端模擬展示
       }
 
       const code = "T" + Math.floor(10000 + Math.random() * 90000);
