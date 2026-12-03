@@ -1030,7 +1030,11 @@
 SELECT member_id, name, phone, email, register_date
 FROM Member
 WHERE email = '${email}' AND password_hash = SHA2('******', 256);
--- 登入成功：回傳 member_id = ${member.memberId} (${member.name})`);  const shouldContinueBooking = appState.pendingBookingAfterLogin; closeAuthModal(); showTemporaryNotice(`歡迎回來，${member.name} 會員！`);
+-- 登入成功：回傳 member_id = ${member.memberId} (${member.name})`);
+
+      const shouldContinueBooking = appState.pendingBookingAfterLogin;
+      closeAuthModal();
+      showTemporaryNotice(`歡迎回來，${member.name} 會員！`);
 
       if (shouldContinueBooking) {
         confirmBookingAndPay();
@@ -1069,7 +1073,11 @@ WHERE email = '${email}' AND password_hash = SHA2('******', 256);
       updateSqlView(`-- [新增會員資料] 寫入 Member 資料表
 INSERT INTO Member (member_id, name, phone, email, password_hash, register_date)
 VALUES (${newId}, '${name}', '${phone}', '${email}', SHA2('******', 256), NOW());
--- 註冊成功並自動登入：member_id = ${newId}`);  const shouldContinueBooking = appState.pendingBookingAfterLogin; closeAuthModal(); showTemporaryNotice(`註冊成功！已為您建立會員編號 #${newId}`);
+-- 註冊成功並自動登入：member_id = ${newId}`);
+
+      const shouldContinueBooking = appState.pendingBookingAfterLogin;
+      closeAuthModal();
+      showTemporaryNotice(`註冊成功！已為您建立會員編號 #${newId}`);
 
       if (shouldContinueBooking) {
         confirmBookingAndPay();
@@ -1094,7 +1102,8 @@ VALUES (${newId}, '${name}', '${phone}', '${email}', SHA2('******', 256), NOW())
         const m = appState.currentMember;
         navBtn.className = "flex items-center space-x-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium bg-orange-50 hover:bg-orange-100 text-thsr-darkOrange rounded-lg transition border border-orange-200";
         navIcon.className = "fa-solid fa-user-circle text-thsr-orange";
-        navText.textContent = `會員：${m.name}`; chatWelcome.textContent = `${m.name} 會員`;
+        navText.textContent = `會員：${m.name}`;
+        chatWelcome.textContent = `${m.name} 會員`;
 
         // 更新會員中心資料
         document.getElementById("m-id").textContent = m.memberId;
@@ -1104,4 +1113,608 @@ VALUES (${newId}, '${name}', '${phone}', '${email}', SHA2('******', 256), NOW())
         document.getElementById("m-register-date").textContent = m.registerDate;
         renderMemberBookings();
 
-        dbHint.innerHTML = `💡 <b>會員關聯機制</b>：訂單寫入時自動帶入
+        dbHint.innerHTML = `💡 <b>會員關聯機制</b>：訂單寫入時自動帶入 <code class="text-amber-300">Booking.member_id = ${m.memberId}</code>，確保符合 2.1 E-R Model 中 <b>Member places Booking (1:N)</b> 之關聯約束。`;
+      } else {
+        navBtn.className = "flex items-center space-x-1.5 px-3 py-1.5 text-xs sm:text-sm font-bold bg-thsr-orange hover:bg-thsr-darkOrange text-white rounded-lg transition shadow-xs";
+        navIcon.className = "fa-solid fa-right-to-bracket text-white";
+        navText.textContent = "登入 / 註冊";
+        chatWelcome.textContent = "旅客";
+        dbHint.innerHTML = `💡 <b>會員關聯機制</b>：目前尚未登入會員，系統將於您登入並訂票時動態帶入 <code class="text-amber-300">Booking.member_id</code>。`;
+      }
+    }
+
+    function renderMemberBookings() {
+      const listEl = document.getElementById("member-bookings-list");
+      const countEl = document.getElementById("m-booking-count");
+      if (!appState.currentMember) return;
+
+      const bookings = appState.currentMember.bookings;
+      countEl.textContent = `共 ${bookings.length} 筆`;
+
+      if (bookings.length === 0) {
+        listEl.innerHTML = `<div class="text-center py-6 text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">目前尚無訂位紀錄，快去查詢班次訂票吧！</div>`;
+        return;
+      }
+
+      listEl.innerHTML = bookings.map(b => `
+        <div class="${b.isNew ? 'bg-orange-50/60 border-orange-200' : 'bg-white border-slate-200'} p-3.5 rounded-xl border shadow-xs flex items-center justify-between">
+          <div>
+            <div class="flex items-center gap-2 mb-1">
+              <span class="font-mono font-bold text-slate-900 text-sm">訂單 #${b.bookingId}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-700 font-bold">PAID</span>
+              ${b.isNew ? '<span class="px-1.5 py-0.5 rounded text-[10px] bg-orange-100 text-thsr-darkOrange font-semibold">剛完成</span>' : ''}
+            </div>
+            <div class="text-[11px] text-slate-600">
+              ${b.trainNo} 次 • ${b.route} • ${b.seatsText}
+            </div>
+            <div class="text-[10px] text-slate-400 mt-0.5 font-mono">
+              訂單時間：${b.time}
+            </div>
+          </div>
+          <div class="text-right">
+            <span class="font-bold text-slate-900 text-sm">NT$ ${b.amount.toLocaleString()}</span>
+            <span class="block text-[10px] text-slate-400 font-mono">代碼: ${b.code}</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // 初始化車站下拉選單
+    function initStationOptions() {
+      const startSelect = document.getElementById("start-station");
+      const endSelect = document.getElementById("end-station");
+
+      startSelect.innerHTML = "";
+      endSelect.innerHTML = "";
+
+      STATIONS.forEach(st => {
+        startSelect.add(new Option(st.name, st.id));
+        endSelect.add(new Option(st.name, st.id));
+      });
+
+      startSelect.value = appState.startStation;
+      endSelect.value = appState.endStation;
+    }
+
+    function swapStations() {
+      const startSelect = document.getElementById("start-station");
+      const endSelect = document.getElementById("end-station");
+      const temp = startSelect.value;
+      startSelect.value = endSelect.value;
+      endSelect.value = temp;
+    }
+
+    function adjustPassengerCount(delta) {
+      const countInput = document.getElementById("passenger-count");
+      let val = parseInt(countInput.value) + delta;
+      if (val >= 1 && val <= 5) {
+        countInput.value = val;
+        appState.passengerCount = val;
+      }
+    }
+
+    function toggleMemberModal() {
+      document.getElementById("member-modal").classList.toggle("hidden");
+    }
+
+    function toggleAnalyticsModal() {
+      const modal = document.getElementById("analytics-modal");
+      modal.classList.toggle("hidden");
+      if (!modal.classList.contains("hidden")) {
+        renderAnalyticsTable();
+      }
+    }
+
+    function renderAnalyticsTable() {
+      const minCount = parseInt(document.getElementById("having-filter-select").value) || 2;
+      document.getElementById("having-val-preview").textContent = minCount;
+
+      const grouped = {};
+      MOCK_TICKETS_DATABASE.forEach(ticket => {
+        if (!grouped[ticket.schedule_id]) {
+          grouped[ticket.schedule_id] = { scheduleId: ticket.schedule_id, count: 0, sum: 0 };
+        }
+        grouped[ticket.schedule_id].count += 1;
+        grouped[ticket.schedule_id].sum += ticket.ticket_price;
+      });
+
+      const totalTickets = MOCK_TICKETS_DATABASE.length;
+      const totalRevenue = MOCK_TICKETS_DATABASE.reduce((acc, cur) => acc + cur.ticket_price, 0);
+      const avgPrice = Math.round(totalRevenue / totalTickets);
+
+      document.getElementById("stat-total-tickets").textContent = `${totalTickets} 張`;
+      document.getElementById("stat-total-revenue").textContent = `NT$ ${totalRevenue.toLocaleString()}`;
+      document.getElementById("stat-avg-price").textContent = `NT$ ${avgPrice.toLocaleString()}`;
+
+      const tbody = document.getElementById("analytics-table-body");
+      tbody.innerHTML = "";
+
+      Object.values(grouped).forEach(g => {
+        const trainInfo = MOCK_TRAINS.find(t => t.scheduleId === g.scheduleId);
+        const avg = Math.round(g.sum / g.count);
+
+        if (g.count >= minCount) {
+          const tr = document.createElement("tr");
+          tr.className = "hover:bg-slate-50 transition";
+          tr.innerHTML = `
+            <td class="p-2.5 font-bold font-mono text-slate-800">
+              #${g.scheduleId} (${trainInfo ? trainInfo.trainNo + '次' : '車次'})
+            </td>
+            <td class="p-2.5">
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold ${g.count >= 3 ? 'bg-rose-100 text-rose-700' : 'bg-orange-100 text-thsr-darkOrange'}">
+                ${trainInfo ? trainInfo.aiTag : '營運中'}
+              </span>
+            </td>
+            <td class="p-2.5 text-right font-mono font-bold text-slate-900">${g.count} 張</td>
+            <td class="p-2.5 text-right font-mono font-bold text-emerald-600">NT$ ${g.sum.toLocaleString()}</td>
+            <td class="p-2.5 text-right font-mono text-blue-600">NT$ ${avg.toLocaleString()}</td>
+          `;
+          tbody.appendChild(tr);
+        }
+      });
+    }
+
+    function goToStep(stepNumber) {
+      appState.step = stepNumber;
+
+      document.getElementById("step-section-1").classList.toggle("hidden", stepNumber !== 1);
+      document.getElementById("step-section-2").classList.toggle("hidden", stepNumber !== 2);
+      document.getElementById("step-section-3").classList.toggle("hidden", stepNumber !== 3);
+
+      const progressBar = document.getElementById("step-line-progress");
+      if (stepNumber === 1) progressBar.style.width = "0%";
+      if (stepNumber === 2) progressBar.style.width = "50%";
+      if (stepNumber === 3) progressBar.style.width = "100%";
+
+      for (let i = 1; i <= 3; i++) {
+        const badge = document.getElementById(`step-badge-${i}`);
+        const label = document.getElementById(`step-label-${i}`);
+        if (i <= stepNumber) {
+          badge.className = "w-8 h-8 rounded-full bg-thsr-orange text-white flex items-center justify-center font-bold text-xs shadow-md transition";
+          label.className = "text-xs font-bold mt-1 text-thsr-orange";
+        } else {
+          badge.className = "w-8 h-8 rounded-full bg-slate-200 text-slate-500 flex items-center justify-center font-bold text-xs transition";
+          label.className = "text-xs font-medium mt-1 text-slate-400";
+        }
+      }
+
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function handleSearchSubmit(e) {
+      e.preventDefault();
+      const start = parseInt(document.getElementById("start-station").value);
+      const end = parseInt(document.getElementById("end-station").value);
+
+      if (start === end) {
+        showTemporaryNotice("出發站與抵達站不能相同，請重新選擇！");
+        return;
+      }
+
+      appState.startStation = start;
+      appState.endStation = end;
+      appState.travelDate = document.getElementById("travel-date").value;
+      appState.travelTime = document.getElementById("travel-time").value;
+      appState.carType = document.querySelector('input[name="car-type"]:checked').value;
+      appState.passengerCount = parseInt(document.getElementById("passenger-count").value);
+      appState.selectedSeats = [];
+
+      const startObj = STATIONS.find(s => s.id === start);
+      const endObj = STATIONS.find(s => s.id === end);
+      const isSouth = startObj.seq < endObj.seq;
+
+      document.getElementById("trip-stations").textContent = `${startObj.name} → ${endObj.name}`;
+      const tripBadge = document.getElementById("trip-badge");
+      tripBadge.textContent = isSouth ? "南下" : "北上";
+      tripBadge.className = isSouth ? "px-2 py-0.5 text-xs bg-orange-100 text-thsr-orange font-semibold rounded-md" : "px-2 py-0.5 text-xs bg-blue-100 text-blue-700 font-semibold rounded-md";
+
+      document.getElementById("trip-date-display").textContent = appState.travelDate;
+      document.getElementById("trip-passenger-display").textContent = `${appState.passengerCount} 位乘客 (${appState.carType === 'standard' ? '標準車廂' : '商務車廂'})`;
+
+      appState.selectedTrain = MOCK_TRAINS[0];
+
+      renderTrainList();
+      renderSeatMap();
+      updateSeatSummaryUI();
+
+      updateSqlView(`-- [查詢可用車次] 透過 ScheduleStop 雙表自關聯比對站序 (stop_sequence)
+SELECT 
+    s.schedule_id,
+    t.train_number,
+    st1.departure_time,
+    st2.arrival_time
+FROM TrainSchedule s
+JOIN Train t ON s.train_id = t.train_id
+JOIN ScheduleStop st1 ON s.schedule_id = st1.schedule_id AND st1.station_id = ${start}
+JOIN ScheduleStop st2 ON s.schedule_id = st2.schedule_id AND st2.station_id = ${end}
+WHERE s.travel_date = '${appState.travelDate}'
+  AND st1.departure_time >= '${appState.travelTime}'
+  AND st1.stop_sequence ${isSouth ? '<' : '>'} st2.stop_sequence
+ORDER BY st1.departure_time ASC;`);
+
+      goToStep(2);
+    }
+
+    function renderTrainList() {
+      const container = document.getElementById("train-list-container");
+      container.innerHTML = "";
+
+      MOCK_TRAINS.forEach((train) => {
+        const isSelected = appState.selectedTrain && appState.selectedTrain.trainNo === train.trainNo;
+        const price = appState.carType === "standard" ? train.standardPrice : train.businessPrice;
+
+        const card = document.createElement("div");
+        card.className = `p-4 rounded-2xl border cursor-pointer transition-all ${
+          isSelected 
+            ? "border-thsr-orange bg-orange-50/40 shadow-sm ring-1 ring-thsr-orange" 
+            : "border-slate-200 bg-white hover:border-slate-300 hover:shadow-xs"
+        }`;
+        card.onclick = () => {
+          appState.selectedTrain = train;
+          renderTrainList();
+          renderSeatMap();
+        };
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center space-x-2">
+              <span class="font-mono font-bold text-base text-slate-900">${train.trainNo} 次</span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600">${train.type}</span>
+              ${train.discount ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700">${train.discount}</span>` : ''}
+            </div>
+            <div class="text-right">
+              <span class="text-xs text-slate-400">全票</span>
+              <span class="text-base font-bold text-slate-900 ml-1">NT$ ${price}</span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between text-xs text-slate-600 mb-2">
+            <div class="flex items-center space-x-2">
+              <span class="font-bold text-slate-900 text-sm">${train.depart}</span>
+              <span class="text-slate-400">→</span>
+              <span class="font-bold text-slate-900 text-sm">${train.arrive}</span>
+              <span class="text-slate-400 text-[11px]">(${train.duration})</span>
+            </div>
+            <span class="text-xs font-semibold ${isSelected ? 'text-thsr-orange' : 'text-slate-400'}">
+              ${isSelected ? '<i class="fa-solid fa-circle-check mr-1"></i>已選取' : '點擊選取'}
+            </span>
+          </div>
+
+          <div class="text-[11px] text-amber-800 bg-amber-50/80 px-2.5 py-1.5 rounded-lg flex items-center justify-between">
+            <span><i class="fa-solid fa-chart-pie mr-1 text-amber-600"></i>${train.aiNote}</span>
+            <span class="font-semibold text-amber-700">${train.aiTag}</span>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function renderSeatMap() {
+      const container = document.getElementById("seat-grid-container");
+      container.innerHTML = "";
+
+      const rows = [1, 2, 3, 4, 5];
+      const leftCols = ["A", "B", "C"];
+      const rightCols = ["D", "E"];
+
+      rows.forEach(r => {
+        const rowDiv = document.createElement("div");
+        rowDiv.className = "grid grid-cols-6 gap-2 items-center";
+
+        leftCols.forEach(col => rowDiv.appendChild(createSeatButton(`${r}${col}`)));
+
+        const aisleDiv = document.createElement("div");
+        aisleDiv.className = "text-center text-[10px] text-slate-400 font-mono";
+        aisleDiv.textContent = r;
+        rowDiv.appendChild(aisleDiv);
+
+        rightCols.forEach(col => rowDiv.appendChild(createSeatButton(`${r}${col}`)));
+
+        container.appendChild(rowDiv);
+      });
+    }
+
+    function createSeatButton(seatId) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const isOccupied = appState.occupiedSeats.includes(seatId);
+      const isSelected = appState.selectedSeats.includes(seatId);
+
+      btn.className = "h-8 rounded-lg text-xs font-bold seat-transition flex items-center justify-center ";
+
+      if (isOccupied) {
+        btn.className += "bg-slate-200 text-slate-400 cursor-not-allowed border border-slate-200";
+        btn.textContent = "✕";
+        btn.disabled = true;
+      } else if (isSelected) {
+        btn.className += "bg-thsr-orange text-white shadow-sm scale-95 border border-thsr-orange";
+        btn.textContent = seatId;
+        btn.onclick = () => toggleSeat(seatId);
+      } else {
+        btn.className += "bg-white hover:bg-orange-50 text-slate-700 border-2 border-slate-200 hover:border-thsr-orange";
+        btn.textContent = seatId;
+        btn.onclick = () => toggleSeat(seatId);
+      }
+
+      return btn;
+    }
+
+    function toggleSeat(seatId) {
+      const idx = appState.selectedSeats.indexOf(seatId);
+      if (idx > -1) {
+        appState.selectedSeats.splice(idx, 1);
+      } else {
+        if (appState.selectedSeats.length >= appState.passengerCount) {
+          appState.selectedSeats.shift();
+        }
+        appState.selectedSeats.push(seatId);
+      }
+      renderSeatMap();
+      updateSeatSummaryUI();
+    }
+
+    function autoSelectSeats() {
+      const availableSeats = [];
+      for (let r = 1; r <= 5; r++) {
+        for (let col of ["A", "B", "C", "D", "E"]) {
+          const s = `${r}${col}`;
+          if (!appState.occupiedSeats.includes(s)) availableSeats.push(s);
+        }
+      }
+      appState.selectedSeats = availableSeats.slice(0, appState.passengerCount);
+      renderSeatMap();
+      updateSeatSummaryUI();
+    }
+
+    function updateSeatSummaryUI() {
+      const summaryText = document.getElementById("selected-seats-badge");
+      const confirmBtn = document.getElementById("confirm-booking-btn");
+
+      if (appState.selectedSeats.length === 0) {
+        summaryText.textContent = `尚未選位 (需選 ${appState.passengerCount} 位)`;
+        confirmBtn.disabled = true;
+        confirmBtn.className = "w-full sm:w-auto px-6 py-2.5 bg-slate-200 text-slate-400 font-bold rounded-xl transition cursor-not-allowed";
+      } else if (appState.selectedSeats.length < appState.passengerCount) {
+        summaryText.textContent = `已選 ${appState.selectedSeats.join(", ")} (尚缺 ${appState.passengerCount - appState.selectedSeats.length} 位)`;
+        confirmBtn.disabled = true;
+        confirmBtn.className = "w-full sm:w-auto px-6 py-2.5 bg-slate-200 text-slate-400 font-bold rounded-xl transition cursor-not-allowed";
+      } else {
+        summaryText.textContent = `${appState.selectedSeats.join(", ")} (已完成劃位)`;
+        confirmBtn.disabled = false;
+        confirmBtn.className = "w-full sm:w-auto px-6 py-2.5 bg-thsr-orange hover:bg-thsr-darkOrange text-white font-bold rounded-xl shadow-lg shadow-orange-200 transition";
+      }
+    }
+
+    // 確認劃位並生成車票 (若尚未登入，會先彈出登入視窗)
+    function confirmBookingAndPay() {
+      if (appState.selectedSeats.length !== appState.passengerCount) {
+        showTemporaryNotice(`請先選滿 ${appState.passengerCount} 個座位！`);
+        return;
+      }
+
+      if (!appState.currentMember) {
+        appState.pendingBookingAfterLogin = true;
+        showTemporaryNotice("請先登入或註冊高鐵會員，以綁定訂單資料！");
+        openAuthModal('login');
+        return;
+      }
+
+      const bookingId = Math.floor(100000 + Math.random() * 900000);
+      const code = "T" + Math.floor(10000 + Math.random() * 90000);
+      const train = appState.selectedTrain || MOCK_TRAINS[0];
+      const singlePrice = appState.carType === "standard" ? train.standardPrice : train.businessPrice;
+      const totalPrice = singlePrice * appState.selectedSeats.length;
+
+      const startObj = STATIONS.find(s => s.id === appState.startStation) || STATIONS[1];
+      const endObj = STATIONS.find(s => s.id === appState.endStation) || STATIONS[11];
+      const member = appState.currentMember;
+
+      document.getElementById("ticket-booking-code").textContent = code;
+      document.getElementById("ticket-member-status").textContent = `${member.name} (${member.memberId}) / 已付款`;
+      document.getElementById("ticket-train-no").textContent = `${train.trainNo} 車次 (${train.type})`;
+      document.getElementById("ticket-date").textContent = appState.travelDate;
+      document.getElementById("ticket-depart").textContent = `${startObj.name} ${train.depart}`;
+      document.getElementById("ticket-arrive").textContent = `${endObj.name} ${train.arrive}`;
+      document.getElementById("ticket-seats").textContent = appState.selectedSeats.map(s => `6 車 ${s}`).join(", ");
+      document.getElementById("ticket-price").textContent = `NT$ ${totalPrice.toLocaleString()}`;
+
+      appState.selectedSeats.forEach(() => {
+        MOCK_TICKETS_DATABASE.push({
+          ticket_id: Math.floor(600 + Math.random() * 300),
+          schedule_id: train.scheduleId,
+          ticket_price: singlePrice
+        });
+      });
+      renderAnalyticsTable();
+
+      updateSqlView(`-- [SQL 交易執行] 建立會員訂單與票券鎖定 (ACID Transaction)
+START TRANSACTION;
+
+-- 1. 寫入訂位主檔 (Booking) - 外鍵綁定 member_id (${member.memberId})
+INSERT INTO Booking (booking_id, member_id, booking_time, total_amount, booking_status)
+VALUES (${bookingId}, ${member.memberId}, NOW(), ${totalPrice}, 'PAID');
+
+-- 2. 逐筆寫入車票明細檔 (Ticket) - 包含乘車起訖站關聯與座位
+${appState.selectedSeats.map((s, idx) => `INSERT INTO Ticket (booking_id, schedule_id, passenger_name, seat_number, ticket_type, ticket_price, ticket_status, boarding_stop_id, alighting_stop_id)
+VALUES (${bookingId}, ${train.scheduleId}, '${member.name}${idx > 0 ? '同行者' + idx : ''}', '${s}', '全票', ${singlePrice}, 'CONFIRMED', ${appState.startStation}, ${appState.endStation});`).join('\n')}
+
+-- 3. 寫入金流付款紀錄 (Payment)
+INSERT INTO Payment (payment_id, booking_id, payment_time, payment_method, payment_amount, payment_status)
+VALUES (${bookingId + 500}, ${bookingId}, NOW(), 'CreditCard', ${totalPrice}, 'SUCCESS');
+
+COMMIT;
+-- 交易完成：已即時連動至 GROUP BY 營運統計中！`);
+
+      document.getElementById("db-booking-table").innerHTML = `
+        <div class="space-y-1">
+          <div><b class="text-white">訂單編號:</b> ${bookingId}</div>
+          <div><b class="text-white">會員編號:</b> ${member.memberId} (${member.name})</div>
+          <div><b class="text-white">總額:</b> NT$ ${totalPrice}</div>
+          <div><b class="text-white">狀態:</b> PAID (交易成功)</div>
+        </div>
+      `;
+
+      document.getElementById("db-ticket-table").innerHTML = `
+        <div class="space-y-1">
+          ${appState.selectedSeats.map(s => `<div>• 6車-${s} [${startObj.name}→${endObj.name}] NT$${singlePrice}</div>`).join('')}
+        </div>
+      `;
+
+      // 寫入當前登入會員的歷史訂單清單
+      member.bookings.unshift({
+        bookingId,
+        code,
+        trainNo: train.trainNo,
+        route: `${startObj.name} → ${endObj.name}`,
+        seatsText: `${appState.selectedSeats.length}位 (${appState.selectedSeats.map(s => `6車${s}`).join(', ')})`,
+        time: "剛剛 (即時交易成功)",
+        amount: totalPrice,
+        isNew: true
+      });
+      renderMemberBookings();
+
+      goToStep(3);
+    }
+
+    function applySamplePrompt(text) {
+      document.getElementById("ai-input-text").value = text;
+    }
+
+    function parseNaturalLanguageBooking() {
+      const inputEl = document.getElementById("ai-input-text");
+      const query = inputEl.value.trim();
+      const statusMsg = document.getElementById("ai-status-msg");
+
+      if (!query) {
+        showTemporaryNotice("請先輸入訂票需求或點選上方範例句子！");
+        return;
+      }
+
+      statusMsg.classList.remove("hidden");
+      statusMsg.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1 text-thsr-orange"></i> 系統解析中...';
+
+      setTimeout(() => {
+        let start = null;
+        let end = null;
+
+        STATIONS.forEach(s => {
+          if (query.includes(s.name)) {
+            if (!start) start = s.id;
+            else if (!end) end = s.id;
+          }
+        });
+
+        if (start) document.getElementById("start-station").value = start;
+        if (end) document.getElementById("end-station").value = end;
+
+        if (query.includes("商務")) {
+          document.querySelector('input[name="car-type"][value="business"]').checked = true;
+        } else {
+          document.querySelector('input[name="car-type"][value="standard"]').checked = true;
+        }
+
+        if (query.includes("兩") || query.includes("2")) {
+          document.getElementById("passenger-count").value = 2;
+        } else if (query.includes("三") || query.includes("3")) {
+          document.getElementById("passenger-count").value = 3;
+        } else {
+          document.getElementById("passenger-count").value = 1;
+        }
+
+        if (query.includes("七點") || query.includes("19") || query.includes("晚上")) {
+          document.getElementById("travel-time").value = "18:00";
+        } else if (query.includes("下午") || query.includes("兩點") || query.includes("14")) {
+          document.getElementById("travel-time").value = "14:00";
+        }
+
+        statusMsg.innerHTML = '<span class="text-emerald-600 font-bold"><i class="fa-solid fa-circle-check mr-1"></i> 解析完成！已自動填入左側表單。</span>';
+      }, 400);
+    }
+
+    function openAiChatModal() {
+      document.getElementById("ai-chat-modal").classList.remove("hidden");
+    }
+
+    function closeAiChatModal() {
+      document.getElementById("ai-chat-modal").classList.add("hidden");
+    }
+
+    function sendChatMessage() {
+      const input = document.getElementById("chat-input");
+      const msg = input.value.trim();
+      if (!msg) return;
+
+      const container = document.getElementById("chat-messages");
+
+      const userDiv = document.createElement("div");
+      userDiv.className = "flex items-start gap-2 justify-end";
+      userDiv.innerHTML = `
+        <div class="bg-thsr-orange text-white p-3 rounded-2xl rounded-tr-none shadow-xs max-w-[85%] text-xs leading-relaxed">
+          ${escapeHtml(msg)}
+        </div>
+      `;
+      container.appendChild(userDiv);
+      input.value = "";
+      container.scrollTop = container.scrollHeight;
+
+      setTimeout(() => {
+        let reply = "收到您的諮詢！如需立即訂票，可使用首頁的語意填單小助手或直接選取班次。";
+        if (msg.includes("退票") || msg.includes("退錢") || msg.includes("換票")) {
+          reply = "高鐵退票規定：發車前 30 分鐘皆可辦理退票手續。每張車票酌收手續費 NT$ 20 元，餘款依原交易管道退回。";
+        } else if (msg.includes("早鳥") || msg.includes("折扣") || msg.includes("優惠")) {
+          reply = "高鐵早鳥優惠於乘車日前 5 至 28 天開賣，提供 65 折、8 折及 9 折限量優惠，系統已為您標註於車次列表！";
+        } else if (msg.includes("行李") || msg.includes("重量") || msg.includes("尺寸")) {
+          reply = "每位旅客可攜帶物品長寬高總和以不超過 220 公分為限，單件重量不超過 40 公斤，車廂前後均設有大件行李放置區。";
+        }
+
+        const botDiv = document.createElement("div");
+        botDiv.className = "flex items-start gap-2";
+        botDiv.innerHTML = `
+          <div class="w-7 h-7 rounded-full bg-orange-100 text-thsr-orange flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-train text-xs"></i>
+          </div>
+          <div class="bg-white p-3 rounded-2xl rounded-tl-none border border-slate-200 shadow-xs max-w-[85%] text-slate-700 leading-relaxed">
+            ${reply}
+          </div>
+        `;
+        container.appendChild(botDiv);
+        container.scrollTop = container.scrollHeight;
+
+        const memberIdVal = appState.currentMember ? appState.currentMember.memberId : "NULL";
+        updateSqlView(`-- [知識庫檢索與紀錄寫入]
+SELECT answer FROM FAQ_Knowledge 
+WHERE question LIKE '%${msg.substring(0, 4)}%' LIMIT 1;
+
+INSERT INTO CustomerServiceLog (member_id, user_query, bot_response, created_at)
+VALUES (${memberIdVal}, '${msg}', '${reply.substring(0, 30)}...', NOW());`);
+      }, 500);
+    }
+
+    function toggleDbModal() {
+      document.getElementById("db-modal").classList.toggle("hidden");
+    }
+
+    function updateSqlView(sqlText) {
+      const sqlView = document.getElementById("current-sql-view");
+      if (sqlView) sqlView.textContent = sqlText;
+    }
+
+    function showTemporaryNotice(text) {
+      const notice = document.createElement("div");
+      notice.className = "fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900/90 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xl border border-slate-700 transition-all";
+      notice.innerHTML = `<i class="fa-solid fa-circle-exclamation text-amber-400 mr-2"></i>${escapeHtml(text)}`;
+      document.body.appendChild(notice);
+      setTimeout(() => {
+        notice.classList.add("opacity-0", "translate-y-2");
+        setTimeout(() => notice.remove(), 300);
+      }, 2500);
+    }
+
+    function escapeHtml(string) {
+      const div = document.createElement("div");
+      div.innerText = string;
+      return div.innerHTML;
+    }
+  </script>
+</body>
+</html>
