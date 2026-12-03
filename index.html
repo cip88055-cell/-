@@ -1502,6 +1502,38 @@ ORDER BY st1.departure_time ASC;`);
       updateSeatSummaryUI();
     }
 
+    function autoSelectSeats() {
+      const availableSeats = [];
+      for (let r = 1; r <= 5; r++) {
+        for (let col of ["A", "B", "C", "D", "E"]) {
+          const s = `${r}${col}`;
+          if (!appState.occupiedSeats.includes(s)) availableSeats.push(s);
+        }
+      }
+      appState.selectedSeats = availableSeats.slice(0, appState.passengerCount);
+      renderSeatMap();
+      updateSeatSummaryUI();
+    }
+
+    function updateSeatSummaryUI() {
+      const summaryText = document.getElementById("selected-seats-badge");
+      const confirmBtn = document.getElementById("confirm-booking-btn");
+
+      if (appState.selectedSeats.length === 0) {
+        summaryText.textContent = `尚未選位 (需選 ${appState.passengerCount} 位)`;
+        confirmBtn.disabled = true;
+        confirmBtn.className = "w-full sm:w-auto px-6 py-2.5 bg-slate-200 text-slate-400 font-bold rounded-xl transition cursor-not-allowed";
+      } else if (appState.selectedSeats.length < appState.passengerCount) {
+        summaryText.textContent = `已選 ${appState.selectedSeats.join(", ")} (尚缺 ${appState.passengerCount - appState.selectedSeats.length} 位)`;
+        confirmBtn.disabled = true;
+        confirmBtn.className = "w-full sm:w-auto px-6 py-2.5 bg-slate-200 text-slate-400 font-bold rounded-xl transition cursor-not-allowed";
+      } else {
+        summaryText.textContent = `${appState.selectedSeats.join(", ")} (已完成劃位)`;
+        confirmBtn.disabled = false;
+        confirmBtn.className = "w-full sm:w-auto px-6 py-2.5 bg-thsr-orange hover:bg-thsr-darkOrange text-white font-bold rounded-xl shadow-lg shadow-orange-200 transition";
+      }
+    }
+
     // 確認劃位並生成車票 (串接真實 MySQL ACID Transaction API)
     async function confirmBookingAndPay() {
       if (appState.selectedSeats.length !== appState.passengerCount) {
