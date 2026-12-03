@@ -18,7 +18,7 @@ app.use(express.json());
 const pool = mysql.createPool({
   host: process.env.DB_HOST || 'localhost',
   user: process.env.DB_USER || 'root',
-  password: process.env.DB_PASSWORD || '',
+  password: process.env.DB_PASSWORD || '', // XAMPP 預設空密碼
   database: process.env.DB_NAME || 'thsr_db',
   waitForConnections: true,
   connectionLimit: 10,
@@ -35,6 +35,71 @@ const pool = mysql.createPool({
     console.error('❌ 資料庫連線失敗，請檢查設定：', err.message);
   }
 })();
+
+// ==========================================
+// 1.5 API 端點：會員註冊與登入 (寫入與查詢 Member 資料表)
+// ==========================================
+app.post('/api/register', async (req, res) => {
+  const { name, phone, email, password } = req.body;
+
+  try {
+    // 檢查信箱或手機是否已存在
+    const [existing] = await pool.execute(
+      'SELECT member_id FROM Member WHERE email = ? OR phone = ?',
+      [email, phone]
+    );
+    if (existing.length > 0) {
+      return res.status(400).json({ success: false, message: '此電子信箱或手機號碼已註冊！' });
+    }
+
+    // 寫入真實 MySQL 的 Member 資料表
+    const [result] = await pool.execute(
+      `INSERT INTO Member (name, phone, email, password, register_date, loyalty_points)
+       VALUES (?, ?, ?, ?, NOW(), 0)`,
+      [name, phone, email, password]
+    );
+
+    res.json({
+      success: true,
+      member: {
+        memberId: result.insertId,
+        name,
+        phone,
+        email,
+        loyaltyPoints: 0
+      },
+      message: '會員註冊成功並已寫入 MySQL 資料庫！'
+    });
+  } catch (error) {
+    console.error('會員註冊錯誤:', error);
+    res.status(500).json({ success: false, message: '註冊失敗', error: error.message });
+  }
+});
+
+app.post('/api/login', async (req, res) => {
+  const { email, password } = req.body;
+
+  try {
+    const [rows] = await pool.execute(
+      `SELECT member_id AS memberId, name, phone, email, register_date AS registerDate, loyalty_points AS loyaltyPoints
+       FROM Member WHERE email = ? AND password = ?`,
+      [email, password]
+    );
+
+    if (rows.length === 0) {
+      return res.status(401).json({ success: false, message: '帳號或密碼錯誤！' });
+    }
+
+    res.json({
+      success: true,
+      member: rows[0],
+      message: '會員登入驗證成功！'
+    });
+  } catch (error) {
+    console.error('會員登入錯誤:', error);
+    res.status(500).json({ success: false, message: '登入失敗', error: error.message });
+  }
+});
 
 // ==========================================
 // 2. API 端點：查詢可用班次 (雙表自關聯 JOIN)
