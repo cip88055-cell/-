@@ -852,10 +852,10 @@
     ];
 
     // 後端 API 網址設定：已綁定您的 localtunnel 公開穿透網址
-    const API_BASE_URL = "https://nasty-webs-show.loca.lt";
+    // 後端 API 網址設定：本機開發與 Demo 專用 (直接連線本機 MySQL 資料庫)
+    const API_BASE_URL = "http://localhost:3000";
     const API_HEADERS = {
-      "Content-Type": "application/json",
-      "bypass-tunnel-reminder": "true"
+      "Content-Type": "application/json"
     };
 
     // 2. 離線備援測試帳號 (當沒有開啟後端伺服器時自動啟用)
