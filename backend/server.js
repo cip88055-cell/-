@@ -174,45 +174,45 @@ app.post('/api/bookings', async (req, res) => {
       JOIN ScheduleStop ss_end   ON t.alighting_stop_id = ss_end.stop_id
       WHERE t.schedule_id = ?
         AND t.seat_number = ?
-        AND t.ticket_status = 'CONFIRMED'
-        AND NOT (ss_end.stop_sequence <= ? OR ss_start.stop_sequence >= ?)
-      FOR UPDATE
-    `;
-
-    for (const seatNumber of seats) {
-      const [checkRows] = await connection.execute(conflictSql, [
-        scheduleId,
-        seatNumber,
-        reqStartSeq,
-        reqEndSeq
-      ]);
-
-      if (checkRows[0].conflict_count > 0) {
-        throw new Error(`座位 ${seatNumber} 在此乘車區間已被其他旅客搶先預訂！`);
-      }
-    }
-
-    // 步驟 B：寫入訂單主檔 (Booking)
-    const totalAmount = singlePrice * seats.length;
-    const [bookingResult] = await connection.execute(
-      `INSERT INTO Booking (member_id, booking_time, total_amount, booking_status)
-       VALUES (?, NOW(), ?, 'PAID')`,
-      [memberId, totalAmount]
+    // 步驟 C：逐筆寫入車票明細檔 (Ticket)，並自動關聯 Seat 表的 seat_id
+    const [schedRows] = await connection.execute(
+      `SELECT train_id FROM TrainSchedule WHERE schedule_id = ?`,
+      [scheduleId]
     );
-    const newBookingId = bookingResult.insertId;
+    const trainId = schedRows.length > 0 ? schedRows[0].train_id : 1;
 
-    // 步驟 C：逐筆寫入車票明細檔 (Ticket)
     for (let i = 0; i < seats.length; i++) {
+      const seatNum = seats[i];
+
+      // 查詢該列車對應座位的 seat_id，若尚未建立則自動補建一筆
+      let [seatRows] = await connection.execute(
+        `SELECT seat_id FROM Seat WHERE train_id = ? AND seat_number = ? LIMIT 1`,
+        [trainId, seatNum]
+      );
+
+      let resolvedSeatId = null;
+      if (seatRows.length > 0) {
+        resolvedSeatId = seatRows[0].seat_id;
+      } else {
+        const seatType = (seatNum.endsWith('A') || seatNum.endsWith('E')) ? '標準座-靠窗' : (seatNum.endsWith('B') ? '標準座-中間' : '標準座-走道');
+        const [newSeatRes] = await connection.execute(
+          `INSERT INTO Seat (train_id, car_number, seat_number, seat_type) VALUES (?, 6, ?, ?)`,
+          [trainId, seatNum, seatType]
+        );
+        resolvedSeatId = newSeatRes.insertId;
+      }
+
       await connection.execute(
         `INSERT INTO Ticket (
-          booking_id, schedule_id, passenger_name, seat_number,
+          booking_id, schedule_id, seat_id, passenger_name, seat_number,
           ticket_type, ticket_price, ticket_status, boarding_stop_id, alighting_stop_id
-        ) VALUES (?, ?, ?, ?, '全票', ?, 'CONFIRMED', ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, '全票', ?, 'CONFIRMED', ?, ?)`,
         [
           newBookingId,
           scheduleId,
+          resolvedSeatId,
           `乘客${i + 1}`,
-          seats[i],
+          seatNum,
           singlePrice,
           boardingStopId,
           alightingStopId
