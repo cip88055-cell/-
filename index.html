@@ -495,7 +495,7 @@
           </div>
           <div>
             <h3 class="font-bold text-base text-white">高鐵會員登入與註冊</h3>
-            <span class="text-xs text-slate-400">驗證後可同步寫入 MySQL <code>Member</code> 資料表</span>
+            <span class="text-xs text-slate-400">驗證後可同步寫入 SQL Server <code>Member</code> 資料表</span>
           </div>
         </div>
         <button type="button" onclick="closeAuthModal()" class="text-slate-400 hover:text-white transition">
@@ -832,7 +832,7 @@
   </footer>
 
   <!-- ==============================================
-       核心 JavaScript 業務邏輯與真實 MySQL API 串接
+       核心 JavaScript 業務邏輯與真實 SQL Server API 串接
        ============================================== -->
   <script>
     // 1. 全線車站清單
@@ -851,14 +851,13 @@
       { id: 12, name: "左營", seq: 12 }
     ];
 
-    // 後端 API 網址設定：已綁定您的 localtunnel 公開穿透網址
-    // 後端 API 網址設定：本機開發與 Demo 專用 (直接連線本機 MySQL 資料庫)
-    const API_BASE_URL = "http://localhost:3000";
+    // 後端 API 網址設定：直接連線學校遠端虛擬機公開 IP (140.136.151.153:3000)
+    const API_BASE_URL = "http://140.136.151.153:3000";
     const API_HEADERS = {
       "Content-Type": "application/json"
     };
 
-    // 2. 離線備援測試帳號 (當沒有開啟後端伺服器時自動啟用)
+    // 2. 離線備援測試帳號
     const MOCK_MEMBERS_DB = [
       {
         memberId: 1001,
@@ -973,7 +972,7 @@
     });
 
     // ==============================================
-    // 會員登入 / 註冊 / 登出邏輯 (優先連線真實 MySQL API)
+    // 會員登入 / 註冊 / 登出邏輯
     // ==============================================
     function handleNavMemberClick() {
       if (appState.currentMember) {
@@ -1120,9 +1119,9 @@ WHERE email = '${email}' AND password = '******';
       appState.currentMember = newMember;
       updateAuthUI();
 
-      updateSqlView(`-- [新增會員資料] 寫入 MySQL Member 資料表
-INSERT INTO Member (member_id, name, phone, email, password, register_date)
-VALUES (${newMember.memberId}, '${name}', '${phone}', '${email}', '******', NOW());
+      updateSqlView(`-- [新增會員資料] 寫入 SQL Server Member 資料表
+INSERT INTO Member (name, phone, email, password, register_date)
+VALUES (N'${name}', '${phone}', '${email}', '******', GETDATE());
 -- 註冊成功並已寫入資料庫：member_id = ${newMember.memberId}`);
 
       const shouldContinueBooking = appState.pendingBookingAfterLogin;
@@ -1534,7 +1533,7 @@ ORDER BY st1.departure_time ASC;`);
       }
     }
 
-    // 確認劃位並生成車票 (串接真實 MySQL ACID Transaction API)
+    // 確認劃位並生成車票 (串接真實 SQL Server ACID Transaction API)
     async function confirmBookingAndPay() {
       if (appState.selectedSeats.length !== appState.passengerCount) {
         showTemporaryNotice(`請先選滿 ${appState.passengerCount} 個座位！`);
@@ -1558,13 +1557,13 @@ ORDER BY st1.departure_time ASC;`);
 
       let bookingId = Math.floor(100000 + Math.random() * 900000);
 
-      // 嘗試呼叫後端 ACID 交易 API，真實寫入 MySQL 的 Booking, Ticket, Payment
       try {
         const response = await fetch(`${API_BASE_URL}/api/bookings`, {
           method: "POST",
           headers: API_HEADERS,
           body: JSON.stringify({
             memberId: member.memberId,
+            passengerName: member.name,
             scheduleId: train.scheduleId,
             seats: appState.selectedSeats,
             boardingStopId: 1,
@@ -1578,7 +1577,7 @@ ORDER BY st1.departure_time ASC;`);
         const data = await response.json();
         if (response.ok && data.success) {
           bookingId = data.bookingId;
-          showTemporaryNotice(`✅ 訂單 #${bookingId} 已透過 ACID 交易寫入 MySQL 資料庫！`);
+          showTemporaryNotice(`✅ 訂單 #${bookingId} 已透過 ACID 交易寫入 SQL Server 資料庫！`);
         } else {
           showTemporaryNotice(data.message || "座位衝突或資料庫寫入異常");
           return;
@@ -1607,23 +1606,23 @@ ORDER BY st1.departure_time ASC;`);
       });
       renderAnalyticsTable();
 
-      updateSqlView(`-- [SQL 交易執行] 建立會員訂單與票券鎖定 (ACID Transaction)
-START TRANSACTION;
+      updateSqlView(`-- [SQL Server 交易執行] 建立會員訂單與票券鎖定 (ACID Transaction)
+BEGIN TRANSACTION;
 
 -- 1. 寫入訂位主檔 (Booking) - 外鍵綁定 member_id (${member.memberId})
-INSERT INTO Booking (booking_id, member_id, booking_time, total_amount, booking_status)
-VALUES (${bookingId}, ${member.memberId}, NOW(), ${totalPrice}, 'PAID');
+INSERT INTO Booking (member_id, booking_time, total_amount, booking_status)
+VALUES (${member.memberId}, GETDATE(), ${totalPrice}, 'PAID');
 
 -- 2. 逐筆寫入車票明細檔 (Ticket) - 包含乘車起訖站關聯與座位
 ${appState.selectedSeats.map((s, idx) => `INSERT INTO Ticket (booking_id, schedule_id, passenger_name, seat_number, ticket_type, ticket_price, ticket_status, boarding_stop_id, alighting_stop_id)
-VALUES (${bookingId}, ${train.scheduleId}, '${member.name}${idx > 0 ? '同行者' + idx : ''}', '${s}', '全票', ${singlePrice}, 'CONFIRMED', 1, 3);`).join('\n')}
+VALUES (${bookingId}, ${train.scheduleId}, N'${member.name}${idx > 0 ? '同行者' + idx : ''}', '${s}', N'全票', ${singlePrice}, 'CONFIRMED', 1, 3);`).join('\n')}
 
 -- 3. 寫入金流付款紀錄 (Payment)
-INSERT INTO Payment (payment_id, booking_id, payment_time, payment_method, payment_amount, payment_status)
-VALUES (${bookingId + 500}, ${bookingId}, NOW(), 'CreditCard', ${totalPrice}, 'SUCCESS');
+INSERT INTO Payment (booking_id, payment_time, payment_method, payment_amount, payment_status)
+VALUES (${bookingId}, GETDATE(), 'CreditCard', ${totalPrice}, 'SUCCESS');
 
-COMMIT;
--- 交易完成：已真實寫入 MySQL Booking / Ticket / Payment 資料表！`);
+COMMIT TRANSACTION;
+-- 交易完成：已真實寫入 SQL Server Booking / Ticket / Payment 資料表！`);
 
       document.getElementById("db-booking-table").innerHTML = `
         <div class="space-y-1">
@@ -1761,11 +1760,11 @@ COMMIT;
 
         const memberIdVal = appState.currentMember ? appState.currentMember.memberId : "NULL";
         updateSqlView(`-- [知識庫檢索與紀錄寫入]
-SELECT answer FROM FAQ_Knowledge 
-WHERE question LIKE '%${msg.substring(0, 4)}%' LIMIT 1;
+SELECT TOP 1 answer FROM FAQ_Knowledge 
+WHERE question LIKE N'%${msg.substring(0, 4)}%';
 
 INSERT INTO CustomerServiceLog (member_id, user_query, bot_response, created_at)
-VALUES (${memberIdVal}, '${msg}', '${reply.substring(0, 30)}...', NOW());`);
+VALUES (${memberIdVal}, N'${msg}', N'${reply.substring(0, 30)}...', GETDATE());`);
       }, 500);
     }
 
