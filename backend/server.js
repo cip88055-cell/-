@@ -165,6 +165,51 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'OK', service: 'THSR Smart Booking API' });
 });
 
+// 新增：由後端安全代理呼叫 Gemini API（金鑰放環境變數，不上傳 GitHub）
+app.post('/api/chat/ask', async (req, res) => {
+  const { message, history } = req.body;
+  const apiKey = process.env.GEMINI_API_KEY;
+
+  if (!apiKey) {
+    return res.status(503).json({
+      success: false,
+      message: '後端尚未設定 GEMINI_API_KEY 環境變數'
+    });
+  }
+
+  try {
+    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+    const systemPrompt = "你是「台灣高鐵智慧線上訂位系統」的親切 AI 客服小幫手。請使用繁體中文回答旅客的各種問題，包含：高鐵票務規則（學生票僅限標準車廂享全票5折半價、商務車廂僅提供全票不適用學生票、領票前未取票狀態可線上退票並立即釋出座位、已取票不可線上退票、標準車廂為第6車、商務車廂為第7車）、各站周邊美食與旅遊景點推薦，以及其他旅客自由提問的各種問題。回答請簡潔明瞭、友善有禮。";
+
+    const contents = [
+      ...(Array.isArray(history) ? history : []),
+      { role: "user", parts: [{ text: message || "" }] }
+    ];
+
+    const response = await fetch(apiUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents,
+        systemInstruction: { parts: [{ text: systemPrompt }] }
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error(`Gemini API HTTP ${response.status}`);
+    }
+
+    const result = await response.json();
+    const reply = result.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!reply) throw new Error("Empty AI response");
+
+    res.json({ success: true, reply });
+  } catch (error) {
+    console.error('呼叫 Gemini API 失敗:', error.message);
+    res.status(500).json({ success: false, message: 'AI 服務暫時無法連線' });
+  }
+});
+
 // 新增：紀錄 AI 客服對話至 CustomerServiceLog
 app.post('/api/chat/log', async (req, res) => {
   const { memberId, userQuery, botResponse } = req.body;
