@@ -1725,27 +1725,13 @@ COMMIT TRANSACTION;
     function closeAiChatModal() { document.getElementById("ai-chat-modal").classList.add("hidden"); }
 
     async function callGeminiChatAPI(userMessage) {
-      const apiKey = "AQ.Ab8RN6K8zYrWVdw3zJBd1Wnk06ZP2kRnl4Rrs6aLyKT6cBtgiw";
-      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-
-      const systemPrompt = "你是「台灣高鐵智慧線上訂位系統」的親切 AI 客服小幫手。請使用繁體中文回答旅客的各種問題，包含：高鐵票務規則（學生票僅限標準車廂享全票5折半價、商務車廂僅提供全票不適用學生票、領票前未取票狀態可線上退票並立即釋出座位、已取票不可線上退票、標準車廂為第6車、商務車廂為第7車）、各站周邊美食與旅遊景點推薦，以及其他旅客自由提問的各種問題。回答請簡潔明瞭、友善有禮。";
-
-      const contents = [
-        ...appState.chatHistory,
-        { role: "user", parts: [{ text: userMessage }] }
-      ];
-
-      const payload = {
-        contents,
-        systemInstruction: {
-          parts: [{ text: systemPrompt }]
-        }
-      };
-
-      const response = await fetch(apiUrl, {
+      const response = await fetch(`${API_BASE_URL}/api/chat/ask`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
+        headers: API_HEADERS,
+        body: JSON.stringify({
+          message: userMessage,
+          history: appState.chatHistory
+        })
       });
 
       if (!response.ok) {
@@ -1753,9 +1739,10 @@ COMMIT TRANSACTION;
       }
 
       const result = await response.json();
-      const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!text) throw new Error("Empty AI response");
-      return text;
+      if (!result.success || !result.reply) {
+        throw new Error("Empty AI response");
+      }
+      return result.reply;
     }
 
     function hoverChatStars(widgetId, rating) {
