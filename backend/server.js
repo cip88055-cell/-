@@ -1,317 +1,618 @@
-/**
- * 台灣高鐵智慧線上訂位系統 - 後端 RESTful API 伺服器
- * 技術架構：Node.js + Express + mysql2/promise (支援 ACID 交易控制)
- * 對應章節：2.3 SQL Script & 3.1 Source Code
- */
-
 const express = require('express');
-const mysql = require('mysql2/promise');
+const sql = require('mssql');
 const cors = require('cors');
+const path = require('path');
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+app.use(express.static(__dirname));
 
-// ==========================================
-// 1. MySQL 資料庫連線池設定 (Connection Pool)
-// ==========================================
-const pool = mysql.createPool({
-  host: process.env.DB_HOST || 'localhost',
-  user: process.env.DB_USER || 'root',
-  password: process.env.DB_PASSWORD || '', // XAMPP 預設空密碼
-  database: process.env.DB_NAME || 'thsr_db',
-  waitForConnections: true,
-  connectionLimit: 10,
-  queueLimit: 0
+app.use((req, res, next) => {
+  if (req.url.startsWith('/api')) {
+    console.log(`[收到請求] ${req.method} ${req.url}`, req.body || req.query);
+  }
+  next();
 });
 
-// 測試資料庫連線狀態
-(async () => {
-  try {
-    const conn = await pool.getConnection();
-    console.log('✅ 成功連接 MySQL 資料庫 (thsr_db)');
-    conn.release();
-  } catch (err) {
-    console.error('❌ 資料庫連線失敗，請檢查設定：', err.message);
+const dbConfig = {
+  user: process.env.DB_USER || 'sa',
+  password: process.env.DB_PASSWORD || 'YourStrong@Passw0rd',
+  server: process.env.DB_HOST || '127.0.0.1',
+  port: parseInt(process.env.DB_PORT) || 1433,
+  database: process.env.DB_NAME || 'thsr_db',
+  options: {
+    encrypt: false,
+    trustServerCertificate: true
   }
-})();
+};
 
-// ==========================================
-// 1.5 API 端點：會員註冊與登入 (寫入與查詢 Member 資料表)
-// ==========================================
+async function ensureAllTrainsData(pool) {
+  try {
+    const rows = [1, 2, 3, 4, 5];
+    const cols = [
+      { c: 'A', pos: '靠窗' },
+      { c: 'B', pos: '中間' },
+      { c: 'C', pos: '走道' },
+      { c: 'D', pos: '走道' },
+      { c: 'E', pos: '靠窗' }
+    ];
+
+    for (const trainId of [1, 2, 3]) {
+      for (const carConfig of [
+        { carNumber: 6, prefix: '標準座' },
+        { carNumber: 7, prefix: '商務座' }
+      ]) {
+        const seatCheck = await pool.request()
+          .input('trainId', sql.Int, trainId)
+          .input('carNumber', sql.Int, carConfig.carNumber)
+          .query('SELECT COUNT(*) AS cnt FROM Seat WHERE train_id = @trainId AND car_number = @carNumber');
+
+        if (seatCheck.recordset[0].cnt === 0) {
+          for (const r of rows) {
+            for (const col of cols) {
+              await pool.request()
+                .input('trainId', sql.Int, trainId)
+                .input('carNumber', sql.Int, carConfig.carNumber)
+                .input('seatNum', sql.VarChar, `${r}${col.c}`)
+                .input('seatType', sql.NVarChar, `${carConfig.prefix}-${col.pos}`)
+                .query('INSERT INTO Seat (train_id, car_number, seat_number, seat_type) VALUES (@trainId, @carNumber, @seatNum, @seatType)');
+            }
+          }
+          console.log(`✅ 已自動補齊列車 train_id=${trainId} 的第 ${carConfig.carNumber} 車廂 (${carConfig.prefix}) 25 個獨立座位`);
+        }
+      }
+    }
+  } catch (err) {
+    console.error('檢查各車廂獨立座位資料時發生提醒:', err.message);
+  }
+}
+
+async function getOrCreateScheduleWithStops(poolOrTx, trainId, travelDate, travelTime, startStationId, endStationId) {
+  const safeDate = travelDate || '2026-12-15';
+  const baseHour = parseInt((travelTime || '18:00').split(':')[0], 10) || 18;
+  const offsetMin = trainId === 1 ? 11 : (trainId === 2 ? 31 : 11);
+  const startHour = trainId === 3 ? (baseHour + 1) % 24 : baseHour;
+  const baseDepartStr = `${String(startHour).padStart(2, '0')}:${String(offsetMin).padStart(2, '0')}:00`;
+
+  const existing = await new sql.Request(poolOrTx)
+    .input('trainId', sql.Int, trainId)
+    .input('travelDate', sql.VarChar, safeDate)
+    .input('baseDepartStr', sql.VarChar, baseDepartStr)
+    .query(`
+      SELECT TOP 1 ts.schedule_id
+      FROM TrainSchedule ts
+      JOIN ScheduleStop ss ON ts.schedule_id = ss.schedule_id
+      WHERE ts.train_id = @trainId
+        AND ts.travel_date = @travelDate
+        AND ss.station_id = 1
+        AND CONVERT(VARCHAR(8), ss.departure_time, 108) = @baseDepartStr
+    `);
+
+  let scheduleId;
+  if (existing.recordset.length > 0) {
+    scheduleId = existing.recordset[0].schedule_id;
+  } else {
+    const insSch = await new sql.Request(poolOrTx)
+      .input('trainId', sql.Int, trainId)
+      .input('travelDate', sql.VarChar, safeDate)
+      .query(`
+        INSERT INTO TrainSchedule (train_id, travel_date)
+        OUTPUT INSERTED.schedule_id
+        VALUES (@trainId, @travelDate)
+      `);
+    scheduleId = insSch.recordset[0].schedule_id;
+
+    for (let stId = 1; stId <= 12; stId++) {
+      const totalMins = startHour * 60 + offsetMin + (stId - 1) * 10;
+      const hh = String(Math.floor(totalMins / 60) % 24).padStart(2, '0');
+      const mm = String(totalMins % 60).padStart(2, '0');
+      const timeStr = stId === 1 ? baseDepartStr : `${hh}:${mm}:00`;
+
+      await new sql.Request(poolOrTx)
+        .input('scheduleId', sql.Int, scheduleId)
+        .input('stationId', sql.Int, stId)
+        .input('stopSeq', sql.Int, stId)
+        .input('timeStr', sql.VarChar, timeStr)
+        .query(`
+          INSERT INTO ScheduleStop (schedule_id, station_id, stop_sequence, arrival_time, departure_time)
+          VALUES (@scheduleId, @stationId, @stopSeq, @timeStr, @timeStr)
+        `);
+    }
+  }
+
+  const sId = parseInt(startStationId, 10) || 2;
+  const eId = parseInt(endStationId, 10) || 12;
+
+  const stopsRes = await new sql.Request(poolOrTx)
+    .input('scheduleId', sql.Int, scheduleId)
+    .input('sId', sql.Int, sId)
+    .input('eId', sql.Int, eId)
+    .query(`
+      SELECT 
+        MAX(CASE WHEN station_id = @sId THEN stop_id END) AS startStopId,
+        MAX(CASE WHEN station_id = @eId THEN stop_id END) AS endStopId,
+        MAX(CASE WHEN station_id = @sId THEN stop_sequence END) AS startSeq,
+        MAX(CASE WHEN station_id = @eId THEN stop_sequence END) AS endSeq
+      FROM ScheduleStop
+      WHERE schedule_id = @scheduleId
+    `);
+
+  const row = stopsRes.recordset[0];
+  const normStartSeq = Math.min(row.startSeq, row.endSeq);
+  const normEndSeq = Math.max(row.startSeq, row.endSeq);
+
+  return {
+    scheduleId,
+    startStopId: row.startStopId,
+    endStopId: row.endStopId,
+    normStartSeq,
+    normEndSeq
+  };
+}
+
+let poolPromise = sql.connect(dbConfig)
+  .then(async pool => {
+    console.log('✅ 成功連接 Microsoft SQL Server 資料庫 (thsr_db - 客服AI滿意度評分版)');
+    await ensureAllTrainsData(pool);
+    return pool;
+  })
+  .catch(err => {
+    console.error('❌ SQL Server 連線失敗，請檢查帳密與 TCP/IP 設定：', err.message);
+  });
+
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'OK', service: 'THSR Smart Booking API' });
+});
+
+// 新增：紀錄 AI 客服對話至 CustomerServiceLog
+app.post('/api/chat/log', async (req, res) => {
+  const { memberId, userQuery, botResponse } = req.body;
+  const targetMemberId = parseInt(memberId, 10) || 1001;
+  try {
+    const pool = await poolPromise;
+    const result = await pool.request()
+      .input('memberId', sql.Int, targetMemberId)
+      .input('userQuery', sql.NVarChar, userQuery || '')
+      .input('botResponse', sql.NVarChar, botResponse || '')
+      .query(`
+        INSERT INTO CustomerServiceLog (member_id, matched_faq_id, user_query, bot_response, created_at)
+        OUTPUT INSERTED.log_id
+        VALUES (@memberId, NULL, @userQuery, @botResponse, GETDATE())
+      `);
+
+    res.json({
+      success: true,
+      logId: result.recordset[0].log_id
+    });
+  } catch (error) {
+    console.error('寫入客服紀錄失敗:', error.message);
+    res.status(500).json({ success: false, message: '寫入客服紀錄失敗', error: error.message });
+  }
+});
+
+// 新增：更新該則 AI 回答的滿意度評分 (1~5 星)
+app.patch('/api/chat/log/:logId/rating', async (req, res) => {
+  const logId = parseInt(req.params.logId, 10);
+  const rating = parseInt(req.body.rating, 10);
+
+  if (isNaN(rating) || rating < 1 || rating > 5) {
+    return res.status(400).json({ success: false, message: '評分必須為 1 到 5 顆星' });
+  }
+
+  try {
+    const pool = await poolPromise;
+    await pool.request()
+      .input('logId', sql.Int, logId)
+      .input('rating', sql.Int, rating)
+      .query(`
+        UPDATE CustomerServiceLog
+        SET feedback_rating = @rating
+        WHERE log_id = @logId
+      `);
+
+    res.json({
+      success: true,
+      logId,
+      rating,
+      message: `感謝您的 ${rating} 星評分！已寫入資料庫 CustomerServiceLog`
+    });
+  } catch (error) {
+    console.error('更新滿意度評分失敗:', error.message);
+    res.status(500).json({ success: false, message: '更新滿意度評分失敗', error: error.message });
+  }
+});
+
+app.get('/api/seats/occupied', async (req, res) => {
+  const trainId = parseInt(req.query.trainId, 10) || 1;
+  const carNumber = parseInt(req.query.carNumber, 10) || 6;
+  const travelDate = req.query.travelDate || '2026-12-15';
+  const travelTime = req.query.travelTime || '18:00';
+  const startStationId = parseInt(req.query.startStationId, 10) || 2;
+  const endStationId = parseInt(req.query.endStationId, 10) || 12;
+
+  try {
+    const pool = await poolPromise;
+    const { scheduleId, normStartSeq, normEndSeq } = await getOrCreateScheduleWithStops(
+      pool, trainId, travelDate, travelTime, startStationId, endStationId
+    );
+
+    const result = await pool.request()
+      .input('scheduleId', sql.Int, scheduleId)
+      .input('carNumber', sql.Int, carNumber)
+      .input('reqStartSeq', sql.Int, normStartSeq)
+      .input('reqEndSeq', sql.Int, normEndSeq)
+      .query(`
+        SELECT DISTINCT s.seat_number
+        FROM Ticket t
+        JOIN Seat s ON t.seat_id = s.seat_id
+        JOIN ScheduleStop ss_start ON t.boarding_stop_id = ss_start.stop_id
+        JOIN ScheduleStop ss_end   ON t.alighting_stop_id = ss_end.stop_id
+        WHERE ss_start.schedule_id = @scheduleId
+          AND s.car_number = @carNumber
+          AND t.ticket_status IN (N'未取票', N'已取票', 'CONFIRMED')
+          AND NOT (
+            (CASE WHEN ss_start.stop_sequence < ss_end.stop_sequence THEN ss_end.stop_sequence ELSE ss_start.stop_sequence END) <= @reqStartSeq
+            OR
+            (CASE WHEN ss_start.stop_sequence < ss_end.stop_sequence THEN ss_start.stop_sequence ELSE ss_end.stop_sequence END) >= @reqEndSeq
+          )
+      `);
+
+    const occupiedSeats = result.recordset.map(r => r.seat_number);
+    res.json({ success: true, scheduleId, carNumber, occupiedSeats });
+  } catch (error) {
+    res.status(500).json({ success: false, occupiedSeats: [], error: error.message });
+  }
+});
+
 app.post('/api/register', async (req, res) => {
   const { name, phone, email, password } = req.body;
-
   try {
-    // 檢查信箱或手機是否已存在
-    const [existing] = await pool.execute(
-      'SELECT member_id FROM Member WHERE email = ? OR phone = ?',
-      [email, phone]
-    );
-    if (existing.length > 0) {
+    const pool = await poolPromise;
+    const check = await pool.request()
+      .input('email', sql.VarChar, email)
+      .input('phone', sql.VarChar, phone)
+      .query('SELECT member_id FROM Member WHERE email = @email OR phone = @phone');
+
+    if (check.recordset.length > 0) {
       return res.status(400).json({ success: false, message: '此電子信箱或手機號碼已註冊！' });
     }
 
-    // 寫入真實 MySQL 的 Member 資料表
-    const [result] = await pool.execute(
-      `INSERT INTO Member (name, phone, email, password, register_date, loyalty_points)
-       VALUES (?, ?, ?, ?, NOW(), 0)`,
-      [name, phone, email, password]
-    );
+    const result = await pool.request()
+      .input('name', sql.NVarChar, name)
+      .input('phone', sql.VarChar, phone)
+      .input('email', sql.VarChar, email)
+      .input('password', sql.VarChar, password)
+      .query(`
+        INSERT INTO Member (name, phone, email, password, register_date)
+        OUTPUT INSERTED.member_id
+        VALUES (@name, @phone, @email, @password, GETDATE())
+      `);
 
     res.json({
       success: true,
       member: {
-        memberId: result.insertId,
+        memberId: result.recordset[0].member_id,
         name,
         phone,
-        email,
-        loyaltyPoints: 0
+        email
       },
-      message: '會員註冊成功並已寫入 MySQL 資料庫！'
+      message: '會員註冊成功並已寫入 SQL Server 資料庫！'
     });
   } catch (error) {
-    console.error('會員註冊錯誤:', error);
+    console.error('註冊失敗:', error.message);
     res.status(500).json({ success: false, message: '註冊失敗', error: error.message });
   }
 });
 
 app.post('/api/login', async (req, res) => {
   const { email, password } = req.body;
-
   try {
-    const [rows] = await pool.execute(
-      `SELECT member_id AS memberId, name, phone, email, register_date AS registerDate, loyalty_points AS loyaltyPoints
-       FROM Member WHERE email = ? AND password = ?`,
-      [email, password]
-    );
+    const pool = await poolPromise;
+    const result = await pool.request()
+      .input('email', sql.VarChar, email)
+      .input('password', sql.VarChar, password)
+      .query(`
+        SELECT member_id AS memberId, name, phone, email,
+               CONVERT(VARCHAR(19), register_date, 120) AS registerDate
+        FROM Member WHERE email = @email AND password = @password
+      `);
 
-    if (rows.length === 0) {
+    if (result.recordset.length === 0) {
       return res.status(401).json({ success: false, message: '帳號或密碼錯誤！' });
     }
 
-    res.json({
-      success: true,
-      member: rows[0],
-      message: '會員登入驗證成功！'
-    });
+    res.json({ success: true, member: result.recordset[0], message: '會員登入驗證成功！' });
   } catch (error) {
-    console.error('會員登入錯誤:', error);
     res.status(500).json({ success: false, message: '登入失敗', error: error.message });
   }
 });
 
-// ==========================================
-// 2. API 端點：查詢可用班次 (雙表自關聯 JOIN)
-// ==========================================
-app.get('/api/trains', async (req, res) => {
-  const { startStationId, endStationId, travelDate, travelTime } = req.query;
-
+app.get('/api/members/:memberId/bookings', async (req, res) => {
+  const memberId = parseInt(req.params.memberId, 10);
   try {
-    const sql = `
-      SELECT 
-        s.schedule_id,
-        t.train_number,
-        t.train_type,
-        st1.stop_id AS boarding_stop_id,
-        st2.stop_id AS alighting_stop_id,
-        st1.departure_time,
-        st2.arrival_time,
-        st1.stop_sequence AS start_seq,
-        st2.stop_sequence AS end_seq
-      FROM TrainSchedule s
-      JOIN Train t ON s.train_id = t.train_id
-      JOIN ScheduleStop st1 ON s.schedule_id = st1.schedule_id AND st1.station_id = ?
-      JOIN ScheduleStop st2 ON s.schedule_id = st2.schedule_id AND st2.station_id = ?
-      WHERE s.travel_date = ?
-        AND st1.departure_time >= ?
-        AND st1.stop_sequence < st2.stop_sequence
-      ORDER BY st1.departure_time ASC
-    `;
+    const pool = await poolPromise;
+    const result = await pool.request()
+      .input('memberId', sql.Int, memberId)
+      .query(`
+        SELECT 
+          b.booking_id AS bookingId,
+          CONVERT(VARCHAR(19), b.booking_time, 120) AS bookingTime,
+          b.booking_status AS bookingStatus,
+          t.train_number AS trainNo,
+          t.train_type AS trainType,
+          CONVERT(VARCHAR(10), ts.travel_date, 23) AS travelDate,
+          LEFT(CONVERT(VARCHAR(8), ss1.departure_time, 108), 5) AS departTime,
+          LEFT(CONVERT(VARCHAR(8), ss2.arrival_time, 108), 5) AS arriveTime,
+          st1.station_name AS startName,
+          st2.station_name AS endName,
+          tk.ticket_id AS ticketId,
+          tk.ticket_type AS ticketType,
+          tk.ticket_status AS ticketStatus,
+          tk.ticket_price AS ticketPrice,
+          s.car_number AS carNumber,
+          s.seat_number AS seatNumber,
+          s.seat_type AS seatType
+        FROM Booking b
+        JOIN Ticket tk ON b.booking_id = tk.booking_id
+        JOIN Seat s ON tk.seat_id = s.seat_id
+        JOIN ScheduleStop ss1 ON tk.boarding_stop_id = ss1.stop_id
+        JOIN ScheduleStop ss2 ON tk.alighting_stop_id = ss2.stop_id
+        JOIN Station st1 ON ss1.station_id = st1.station_id
+        JOIN Station st2 ON ss2.station_id = st2.station_id
+        JOIN TrainSchedule ts ON ss1.schedule_id = ts.schedule_id
+        JOIN Train t ON ts.train_id = t.train_id
+        WHERE b.member_id = @memberId
+        ORDER BY b.booking_id DESC, tk.ticket_id ASC
+      `);
 
-    const [rows] = await pool.execute(sql, [
-      startStationId,
-      endStationId,
-      travelDate,
-      travelTime || '00:00'
-    ]);
+    const bookingMap = new Map();
+    for (const row of result.recordset) {
+      const normalizedStatus = row.ticketStatus === 'CONFIRMED' ? '未取票' : row.ticketStatus;
+      if (!bookingMap.has(row.bookingId)) {
+        bookingMap.set(row.bookingId, {
+          bookingId: row.bookingId,
+          bookingTime: row.bookingTime,
+          bookingStatus: row.bookingStatus,
+          trainNo: row.trainNo,
+          trainType: row.trainType,
+          travelDate: row.travelDate,
+          departTime: row.departTime,
+          arriveTime: row.arriveTime,
+          startName: row.startName,
+          endName: row.endName,
+          carNumber: row.carNumber,
+          route: `${row.travelDate} ${row.departTime}→${row.arriveTime} • ${row.startName}→${row.endName}`,
+          ticketType: row.ticketType,
+          ticketStatus: normalizedStatus,
+          seats: [],
+          tickets: [],
+          amount: 0
+        });
+      }
+      const entry = bookingMap.get(row.bookingId);
+      entry.seats.push(`${row.carNumber}車${row.seatNumber}`);
+      entry.tickets.push({
+        ticketId: row.ticketId,
+        carNumber: row.carNumber,
+        seatNumber: row.seatNumber,
+        seatType: row.seatType,
+        ticketType: row.ticketType,
+        ticketPrice: Number(row.ticketPrice),
+        ticketStatus: normalizedStatus
+      });
+      entry.amount += Number(row.ticketPrice);
+      if (normalizedStatus === '未取票') entry.ticketStatus = '未取票';
+    }
 
-    res.json({ success: true, data: rows });
+    const bookings = Array.from(bookingMap.values()).map(b => ({
+      ...b,
+      seatsText: `${b.seats.length}位 (${b.seats.join(', ')})`
+    }));
+
+    res.json({ success: true, bookings });
   } catch (error) {
-    console.error('查詢班次錯誤:', error);
-    res.status(500).json({ success: false, message: '查詢班次失敗', error: error.message });
+    console.error('查詢會員訂位紀錄失敗:', error.message);
+    res.status(500).json({ success: false, bookings: [], error: error.message });
   }
 });
 
-// ==========================================
-// 3. API 端點：防超賣檢查 + ACID 交易訂票
-// ==========================================
 app.post('/api/bookings', async (req, res) => {
   const {
-    memberId,
-    scheduleId,
-    seats, // 例如: ['1A', '1B']
-    boardingStopId,
-    alightingStopId,
-    reqStartSeq,
-    reqEndSeq,
-    singlePrice,
-    paymentMethod
+    memberId, trainId, carNumber, travelDate, travelTime, seats,
+    startStationId, endStationId, ticketType, singlePrice
   } = req.body;
 
-  // 從連線池取得獨立連線以執行 Transaction
-  const connection = await pool.getConnection();
+  const targetTrainId = parseInt(trainId, 10) || 1;
+  const targetCarNumber = parseInt(carNumber, 10) || 6;
+
+  if (targetCarNumber === 7 && ticketType === '學生票') {
+    return res.status(400).json({
+      success: false,
+      message: '商務車廂（第 7 車）僅提供全票，不適用學生票半價優惠！'
+    });
+  }
+
+  const pool = await poolPromise;
+  const transaction = new sql.Transaction(pool);
 
   try {
-    // 啟動資料庫交易 (Atomicity 原子性保護)
-    await connection.beginTransaction();
+    await transaction.begin();
 
-    // 步驟 A：逐一檢查欲劃座位在目標區間是否發生重疊衝突
-    const conflictSql = `
-      SELECT COUNT(*) AS conflict_count
-      FROM Ticket t
-      JOIN ScheduleStop ss_start ON t.boarding_stop_id = ss_start.stop_id
-      JOIN ScheduleStop ss_end   ON t.alighting_stop_id = ss_end.stop_id
-      WHERE t.schedule_id = ?
-        AND t.seat_number = ?
-    // 步驟 C：逐筆寫入車票明細檔 (Ticket)，並自動關聯 Seat 表的 seat_id
-    const [schedRows] = await connection.execute(
-      `SELECT train_id FROM TrainSchedule WHERE schedule_id = ?`,
-      [scheduleId]
+    const { scheduleId, startStopId, endStopId, normStartSeq, normEndSeq } = await getOrCreateScheduleWithStops(
+      transaction, targetTrainId, travelDate, travelTime, startStationId, endStationId
     );
-    const trainId = schedRows.length > 0 ? schedRows[0].train_id : 1;
 
-    for (let i = 0; i < seats.length; i++) {
-      const seatNum = seats[i];
+    const bookingRes = await new sql.Request(transaction)
+      .input('memberId', sql.Int, memberId)
+      .query(`
+        INSERT INTO Booking (member_id, booking_time, booking_status)
+        OUTPUT INSERTED.booking_id
+        VALUES (@memberId, GETDATE(), 'PAID')
+      `);
+    const newBookingId = bookingRes.recordset[0].booking_id;
 
-      // 查詢該列車對應座位的 seat_id，若尚未建立則自動補建一筆
-      let [seatRows] = await connection.execute(
-        `SELECT seat_id FROM Seat WHERE train_id = ? AND seat_number = ? LIMIT 1`,
-        [trainId, seatNum]
-      );
+    for (const seatNum of seats) {
+      const seatRes = await new sql.Request(transaction)
+        .input('trainId', sql.Int, targetTrainId)
+        .input('carNumber', sql.Int, targetCarNumber)
+        .input('seatNum', sql.VarChar, seatNum)
+        .query('SELECT TOP 1 seat_id FROM Seat WHERE train_id = @trainId AND car_number = @carNumber AND seat_number = @seatNum');
 
-      let resolvedSeatId = null;
-      if (seatRows.length > 0) {
-        resolvedSeatId = seatRows[0].seat_id;
-      } else {
-        const seatType = (seatNum.endsWith('A') || seatNum.endsWith('E')) ? '標準座-靠窗' : (seatNum.endsWith('B') ? '標準座-中間' : '標準座-走道');
-        const [newSeatRes] = await connection.execute(
-          `INSERT INTO Seat (train_id, car_number, seat_number, seat_type) VALUES (?, 6, ?, ?)`,
-          [trainId, seatNum, seatType]
-        );
-        resolvedSeatId = newSeatRes.insertId;
+      if (seatRes.recordset.length === 0) {
+        throw new Error(`找不到列車 ${targetTrainId} 第 ${targetCarNumber} 車廂的座位 ${seatNum}！`);
+      }
+      const targetSeatId = seatRes.recordset[0].seat_id;
+
+      const conflictRes = await new sql.Request(transaction)
+        .input('seatId', sql.Int, targetSeatId)
+        .input('scheduleId', sql.Int, scheduleId)
+        .input('reqStartSeq', sql.Int, normStartSeq)
+        .input('reqEndSeq', sql.Int, normEndSeq)
+        .query(`
+          SELECT COUNT(*) AS conflict_count
+          FROM Ticket t WITH (UPDLOCK, HOLDLOCK)
+          JOIN ScheduleStop ss_start ON t.boarding_stop_id = ss_start.stop_id
+          JOIN ScheduleStop ss_end   ON t.alighting_stop_id = ss_end.stop_id
+          WHERE t.seat_id = @seatId
+            AND ss_start.schedule_id = @scheduleId
+            AND t.ticket_status IN (N'未取票', N'已取票', 'CONFIRMED')
+            AND NOT (
+              (CASE WHEN ss_start.stop_sequence < ss_end.stop_sequence THEN ss_end.stop_sequence ELSE ss_start.stop_sequence END) <= @reqStartSeq
+              OR
+              (CASE WHEN ss_start.stop_sequence < ss_end.stop_sequence THEN ss_start.stop_sequence ELSE ss_end.stop_sequence END) >= @reqEndSeq
+            )
+        `);
+
+      if (conflictRes.recordset[0].conflict_count > 0) {
+        throw new Error(`第 ${targetCarNumber} 車廂座位 ${seatNum} 在此乘車區間與已售出區間重疊，已被其他旅客預訂！`);
       }
 
-      await connection.execute(
-        `INSERT INTO Ticket (
-          booking_id, schedule_id, seat_id, passenger_name, seat_number,
-          ticket_type, ticket_price, ticket_status, boarding_stop_id, alighting_stop_id
-        ) VALUES (?, ?, ?, ?, ?, '全票', ?, 'CONFIRMED', ?, ?)`,
-        [
-          newBookingId,
-          scheduleId,
-          resolvedSeatId,
-          `乘客${i + 1}`,
-          seatNum,
-          singlePrice,
-          boardingStopId,
-          alightingStopId
-        ]
-      );
+      await new sql.Request(transaction)
+        .input('bookingId', sql.Int, newBookingId)
+        .input('seatId', sql.Int, targetSeatId)
+        .input('boardingStopId', sql.Int, startStopId)
+        .input('alightingStopId', sql.Int, endStopId)
+        .input('ticketType', sql.NVarChar, ticketType || '全票')
+        .input('singlePrice', sql.Decimal(10, 2), singlePrice)
+        .query(`
+          INSERT INTO Ticket (
+            booking_id, seat_id, boarding_stop_id, alighting_stop_id,
+            ticket_type, ticket_price, ticket_status
+          ) VALUES (
+            @bookingId, @seatId, @boardingStopId, @alightingStopId,
+            @ticketType, @singlePrice, N'未取票'
+          )
+        `);
     }
 
-    // 步驟 D：寫入金流付款紀錄 (Payment)
-    await connection.execute(
-      `INSERT INTO Payment (booking_id, payment_time, payment_method, payment_amount, payment_status)
-       VALUES (?, NOW(), ?, ?, 'SUCCESS')`,
-      [newBookingId, paymentMethod || 'CreditCard', totalAmount]
-    );
-
-    // 所有步驟皆無誤，正式提交交易！
-    await connection.commit();
+    await transaction.commit();
 
     res.json({
       success: true,
       bookingId: newBookingId,
-      totalAmount,
-      message: '劃位與付款交易成功完成'
+      scheduleId,
+      carNumber: targetCarNumber,
+      totalAmount: singlePrice * seats.length,
+      message: `劃位交易成功寫入第 ${targetCarNumber} 車廂（狀態：未取票）！`
     });
-
   } catch (error) {
-    // 發生任何衝突或異常，全面回滾撤銷，避免產生幽靈訂單
-    await connection.rollback();
+    await transaction.rollback();
     console.error('訂票交易失敗並已回滾:', error.message);
     res.status(400).json({ success: false, message: error.message });
-  } finally {
-    // 釋放連線回連線池
-    connection.release();
   }
 });
 
-// ==========================================
-// 4. API 端點：營運聚合統計 (COUNT, SUM, AVG + GROUP BY HAVING)
-// ==========================================
-app.get('/api/analytics', async (req, res) => {
-  const minTickets = parseInt(req.query.minTickets) || 2;
+app.patch('/api/bookings/:bookingId/pickup', async (req, res) => {
+  const bookingId = parseInt(req.params.bookingId, 10);
+  try {
+    const pool = await poolPromise;
+    const check = await pool.request()
+      .input('bookingId', sql.Int, bookingId)
+      .query(`SELECT COUNT(*) AS cnt FROM Ticket WHERE booking_id = @bookingId AND ticket_status IN (N'未取票', 'CONFIRMED')`);
+
+    if (check.recordset[0].cnt === 0) {
+      return res.status(400).json({ success: false, message: '此訂單已取票或已退票，無法重複取票！' });
+    }
+
+    await pool.request()
+      .input('bookingId', sql.Int, bookingId)
+      .query(`
+        UPDATE Ticket
+        SET ticket_status = N'已取票'
+        WHERE booking_id = @bookingId AND ticket_status IN (N'未取票', 'CONFIRMED')
+      `);
+
+    res.json({
+      success: true,
+      bookingId,
+      ticketStatus: '已取票',
+      message: `訂單 #${bookingId} 已更新為「已取票」！`
+    });
+  } catch (error) {
+    console.error('取票狀態更新失敗:', error.message);
+    res.status(500).json({ success: false, message: '取票狀態更新失敗', error: error.message });
+  }
+});
+
+app.patch('/api/bookings/:bookingId/cancel', async (req, res) => {
+  const bookingId = parseInt(req.params.bookingId, 10);
+  const pool = await poolPromise;
+  const transaction = new sql.Transaction(pool);
 
   try {
-    const sql = `
-      SELECT 
-        ts.schedule_id,
-        t.train_number,
-        COUNT(tk.ticket_id) AS sold_tickets,
-        SUM(tk.ticket_price) AS total_revenue,
-        ROUND(AVG(tk.ticket_price), 0) AS avg_ticket_price
-      FROM TrainSchedule ts
-      JOIN Train t ON ts.train_id = t.train_id
-      JOIN Ticket tk ON ts.schedule_id = tk.schedule_id
-      WHERE tk.ticket_status = 'CONFIRMED'
-      GROUP BY ts.schedule_id, t.train_number
-      HAVING COUNT(tk.ticket_id) >= ?
-      ORDER BY total_revenue DESC
-    `;
+    await transaction.begin();
 
-    const [rows] = await pool.execute(sql, [minTickets]);
-    res.json({ success: true, data: rows });
+    const checkRes = await new sql.Request(transaction)
+      .input('bookingId', sql.Int, bookingId)
+      .query(`
+        SELECT ticket_status
+        FROM Ticket WITH (UPDLOCK, HOLDLOCK)
+        WHERE booking_id = @bookingId
+      `);
+
+    if (checkRes.recordset.length === 0) {
+      throw new Error('找不到該筆訂單紀錄！');
+    }
+
+    const hasPickedUp = checkRes.recordset.some(r => r.ticket_status === '已取票');
+    if (hasPickedUp) {
+      throw new Error('此訂單已完成取票（已取票），依規定無法於線上直接退票！');
+    }
+
+    const allCancelled = checkRes.recordset.every(r => r.ticket_status === '已退票');
+    if (allCancelled) {
+      throw new Error('此訂單已完成退票，請勿重複操作！');
+    }
+
+    await new sql.Request(transaction)
+      .input('bookingId', sql.Int, bookingId)
+      .query(`
+        UPDATE Booking
+        SET booking_status = 'CANCELLED'
+        WHERE booking_id = @bookingId;
+
+        UPDATE Ticket
+        SET ticket_status = N'已退票'
+        WHERE booking_id = @bookingId;
+      `);
+
+    await transaction.commit();
+
+    res.json({
+      success: true,
+      bookingId,
+      ticketStatus: '已退票',
+      message: `訂單 #${bookingId} 已成功退票，原座位已自動釋出！`
+    });
   } catch (error) {
-    res.status(500).json({ success: false, message: '統計查詢失敗', error: error.message });
+    await transaction.rollback();
+    console.error('退票失敗並已回滾:', error.message);
+    res.status(400).json({ success: false, message: error.message });
   }
 });
 
-// ==========================================
-// 5. API 端點：智慧客服知識庫檢索與紀錄寫入
-// ==========================================
-app.post('/api/chat', async (req, res) => {
-  const { memberId, userQuery } = req.body;
-
-  try {
-    // 從 FAQ_Knowledge 檢索相關解答
-    const [faqRows] = await pool.execute(
-      `SELECT faq_id, answer FROM FAQ_Knowledge 
-       WHERE question LIKE ? OR category LIKE ? LIMIT 1`,
-      [`%${userQuery}%`, `%${userQuery}%`]
-    );
-
-    const matchedFaqId = faqRows.length > 0 ? faqRows[0].faq_id : null;
-    const botResponse = faqRows.length > 0
-      ? faqRows[0].answer
-      : '感謝您的提問！目前系統已記錄您的需求，建議您也可直接透過首頁查詢最新班次與早鳥優惠。';
-
-    // 寫入客服諮詢歷程表 (CustomerServiceLog)
-    await pool.execute(
-      `INSERT INTO CustomerServiceLog (member_id, matched_faq_id, user_query, bot_response, created_at)
-       VALUES (?, ?, ?, ?, NOW())`,
-      [memberId || 1001, matchedFaqId, userQuery, botResponse]
-    );
-
-    res.json({ success: true, reply: botResponse });
-  } catch (error) {
-    res.status(500).json({ success: false, message: '客服系統忙碌中', error: error.message });
-  }
-});
-
-// 啟動後端伺服器
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`🚀 台灣高鐵訂位系統後端 API 已啟動：http://localhost:${PORT}`);
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`🚀 台灣高鐵訂位系統後端 API (客服AI滿意度評分版) 已啟動於 Port: ${PORT}`);
 });
